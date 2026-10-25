@@ -189,7 +189,7 @@ test-cases/*.md       어떻게 확인할지
 - [ ] develop 통합 테스트 환경 구성 방식과 담당 (Infra 담당과 논의)
 
 ### 저장소 설정
-- [ ] 4개 레포 기본 브랜치를 `develop`으로 변경하는 설정 작업 (결정 완료. 레포 관리자가 Settings → General → Default branch에서 변경)
+- [x] 4개 레포 기본 브랜치를 `develop`으로 변경 (설정 완료)
 - [ ] 레포별 빌드 도구 확정 (Gradle/Maven, npm/pnpm, pip/uv/poetry) 후 CLAUDE.md·PR 템플릿의 예시 명령 수정
 
 ### Jira
