@@ -29,6 +29,7 @@ qa/
 ## 문서
 
 - [프로젝트 파악 메모](docs/project-context.md): 받은 설계 문서 10개를 QA 관점으로 정리
+- [테스트 계획](docs/test-plan.md): 레포별 책임, 브랜치 단계별 검증, 팀 합의 안건
 - [RTM](docs/rtm.csv): 요구사항과 테스트 케이스 연결
 - [테스트 케이스 작성 규칙](test-cases/README.md)
 
