@@ -135,6 +135,8 @@ NJD-00
 
 ## 6. 브랜치 단계별 검증 (git flow)
 
+git flow와 `develop` 브랜치 운영은 팀 합의를 마쳤습니다.
+
 ```
 feature/*  ──PR──▶  develop  ──▶  release/*  ──▶  main
    │                  │              │              │
@@ -172,10 +174,36 @@ test-cases/*.md       어떻게 확인할지
 
 ## 8. 팀 합의 안건
 
+### 합의 완료
+- [x] git flow 사용, `develop` 브랜치 운영 (`backend`, `frontend`, `ai`, `infra`에 `develop` 생성 완료)
+- [x] 요구사항 기준은 최신 결정으로 한다 ([`project-context.md` 11장](project-context.md#11-요구사항-기준-최신-결정-채택-))
+
+### 테스트·리뷰
 - [ ] 단위 테스트는 기능을 만든 사람이 같은 PR에 함께 올린다
 - [ ] QA는 각 레포 `docs/qa/test-requirements.md`로 필수 항목을 공유하고, PR 리뷰에서 누락을 확인한다
 - [ ] P0 규칙의 통합 테스트는 QA가 작성할 수 있고, 해당 레포 담당자가 리뷰한다
-- [ ] 각 레포 CLAUDE.md에 테스트 규칙 추가 (QA가 PR로 제안)
+- [ ] 각 레포 CLAUDE.md 테스트 규칙 확정 (초안 반영 완료, 합의 후 "초안" 표시 제거)
+- [ ] PR 템플릿 확정 (초안 반영 완료, 합의 후 "초안" 표시 제거)
 - [ ] 병합 차단 방식: public 전환 / 유료 플랜 / 팀 규칙 중 선택
 - [ ] develop 통합 테스트 환경 구성 방식과 담당 (Infra 담당과 논의)
-- [ ] PR 템플릿에 Jira 키·TC ID 칸 추가
+
+### 저장소 설정
+- [ ] 4개 레포 기본 브랜치를 `develop`으로 변경 (레포 관리자가 Settings → General → Default branch에서 변경)
+- [ ] 레포별 빌드 도구 확정 (Gradle/Maven, npm/pnpm, pip/uv/poetry) 후 CLAUDE.md·PR 템플릿의 예시 명령 수정
+
+### Jira
+- [ ] 새 Jira 프로젝트 생성 여부와 시점 (현재 프로젝트는 연습용)
+- [ ] 프로젝트 키 (예: `NJD`)
+- [ ] 이슈 유형: Epic, Story, Task, Bug, Subtask 중 사용할 것
+- [ ] 상태 흐름 (예: 할 일 → 진행 중 → 리뷰 → QA → 완료)
+- [ ] 초기 Epic 구성 (예: 소비자 서비스, 기업 상품 등록, 대시보드·AI 인사이트, 데이터·인프라, QA·품질 자동화)
+- [ ] GitHub for Atlassian 연동 여부
+- [ ] 브랜치·커밋·PR 이름에 이슈 키 넣는 규칙 (예: `feature/NJD-12-event-collect`, `NJD-12 feat: ...`)
+- [ ] PoC 레포의 Jira ↔ GitHub Issue 양방향 동기화(`jira-poll.yml`, `jira-sync.yml`) 유지 또는 제거. 5분마다 실행되어 Actions 사용 시간을 크게 소모함
+- [ ] 버그 티켓 필수 항목: 재현 절차, 기대 결과, 실제 결과, 심각도, 증거, 실행 환경
+
+### Jira 확정 전 임시 운영
+- 브랜치·커밋에 이슈 키 없이 작업한다: `feature/event-collect`, `feat: add event API`
+- PR 템플릿의 "관련 이슈" 칸은 비워 둔다.
+- GitHub Issues로 임시 관리하지 않는다. 할 일은 `qa` 레포 README 체크리스트와 팀 메신저로 관리한다.
+- Jira 확정 후 진행한 작업을 티켓으로 만들고 병합된 PR 링크를 붙여 이력을 잇는다.
