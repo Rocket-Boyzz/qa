@@ -13,7 +13,7 @@
 | 컬럼 | 값 |
 |---|---|
 | `req_id` | FR-001, AIR-005, NFR-003, AC-09 등 |
-| `req_version` | 기준으로 삼은 요구사항 정의서 버전 (번호 체계가 문서마다 달라 반드시 기록) |
+| `req_version` | 번호의 출처. `latest-cited`: 다른 문서 인용으로 확인한 최신 번호, `latest`: 결정반영본 원문으로 대조 완료 |
 | `category` | 기능 / 에이전트 / 업무규칙 / 비기능 / 인수조건 / 화면상태 |
 | `priority` | Must / Should / Could |
 | `tc_ids` | `TC-DASH-001;TC-DASH-002` |
