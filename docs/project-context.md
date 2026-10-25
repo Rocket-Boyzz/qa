@@ -4,14 +4,14 @@
 | 번호 | 자료 | 형식 | 비고 |
 |---|---|---|---|
 | 01 1-1 | 기획서 | docx | 지표 설계·데이터/API 진단·필수/확장 기능·성공 기준·역할·주차별 일정 |
-| 01 1-2 | 요구사항 정의서 | xlsx | **구버전 번호 체계** (FR-001~036, AIR-001~013, AC-01~12, UI-001~017) |
+| 01 1-2 | 요구사항 정의서 | xlsx | **구버전 번호 체계** (FR-001-036, AIR-001-013, AC-01-12, UI-001-017) |
 | 01 1-3 | 서비스 플로우 | html | 대표 시나리오, 시퀀스, 예외 흐름(이벤트 저장 실패 포함) |
 | 02 2-1 | 시스템 아키텍처 | docx | AWS 배포, 저장소 역할, 보안 경계 |
 | 02 2-2 | 데이터 스키마 | html | PostgreSQL 17, 표 15개, 컬럼 121개, CHECK 제약 포함 |
 | 02 2-3 | AI 에이전트 구성도 | docx | 에이전트 4개, 도구 9개, 실패 처리 |
 | 02 2-4 | MVP 정의서 | docx | 가설, Must/Should/Out, 검증 기준 |
 | 02 2-5 | AI 서버 API 명세서 | html | 2026-10-21 초안, 작성 문주현 |
-| 03 | 화면 흐름도·주요 UI | html | SCR-001~034 |
+| 03 | 화면 흐름도·주요 UI | html | SCR-001-034 |
 | 04 | 발표자료 | pptx | 18장 |
 
 **아직 없는 것**: 요구사항 정의서 최신본(정합성·결정 반영본), 백엔드 API 명세서, 이벤트 정의서, 대시보드 지표 정의서, `schema.sql` 원본 (`docs/erd-schema-test` 브랜치에 있다고 함)
@@ -32,7 +32,7 @@
 | 조승현 | 기획, 데이터/DB |
 
 ## 3. 일정 (6주)
-1주 주제·데이터 실현성 → 2주 인터뷰, 지표·이벤트·인수조건, 화면 설계 → 3주 데이터 수집·DB, 소비자 채널·회원 → 3~4주 대시보드(**패턴별 시나리오 테스트 데이터 생성과 수치 검증**) → 4주 AI 에이전트 + 인수조건 검증 → 4~5주 Should → 5주 베타(방문자 200명) → 6주 결과 분석·발표
+1주 주제·데이터 실현성 → 2주 인터뷰, 지표·이벤트·인수조건, 화면 설계 → 3주 데이터 수집·DB, 소비자 채널·회원 → 3-4주 대시보드(**패턴별 시나리오 테스트 데이터 생성과 수치 검증**) → 4주 AI 에이전트 + 인수조건 검증 → 4-5주 Should → 5주 베타(방문자 200명) → 6주 결과 분석·발표
 
 ## 4. 기술 구성
 | 영역 | 스택 |
@@ -63,7 +63,7 @@
 - **소표본** = 고유 조회자 30명 미만 (제안값)
 - Asia/Seoul 기준, 주는 월요일 시작
 - 상태값: productDraft `draft·pending·approved·rejected`, productReview `pending·approved·rejected`(reason은 rejected일 때만, CHECK), product `listed·hidden`, productType `existing·upcoming`, company `active·suspended`, consumer `active·withdrawn`
-- 제약: bizRegNo `^[0-9]{10}$` UK, product.price > 0, productRevision.price ≥ 100, keywords ≤ 10개, quantity 1~99, 이미지 jpeg/png/webp, 카테고리 depth 1~3
+- 제약: bizRegNo `^[0-9]{10}$` UK, product.price > 0, productRevision.price ≥ 100, keywords ≤ 10개, quantity 1-99, 이미지 jpeg/png/webp, 카테고리 depth 1-3
 - 규칙: 기존 상품은 기업 연결 불가, 승인 대기는 등록 건당 1개, 제출은 최신 수정본의 최신 검사가 pass일 때만, 승인된 등록 건은 수정본 추가 불가(진열 중 수정 없음), 기업은 승인 없이 상품 내리기 가능, 탈퇴 소비자 행은 삭제 안 함
 - AI 결과(초안·인사이트)는 DB에 저장 안 함. 기업이 고친 최종본만 productRevision에
 - 스키마 문서에 이미 **PGlite로 시나리오 27개 통과** 기록이 있음 → 백엔드 DB 테스트의 출발점으로 활용 가능
@@ -79,7 +79,7 @@
 ## 8. AI 서버 (에이전트 4개, 그래프 3개)
 | API | 그래프 | 주요 오류 코드 |
 |---|---|---|
-| `POST /idea-analyses` (202 + jobId) | 1차: 입력 검증 → 분류 → 키워드 1~3개 → 네이버 트렌드 | 400 ONE_LINER_REQUIRED, 422 CATEGORY_UNMAPPED, 502 TREND_API_FAILED, 503 AI_UNAVAILABLE / AI_BUDGET_EXCEEDED |
+| `POST /idea-analyses` (202 + jobId) | 1차: 입력 검증 → 분류 → 키워드 1-3개 → 네이버 트렌드 | 400 ONE_LINER_REQUIRED, 422 CATEGORY_UNMAPPED, 502 TREND_API_FAILED, 503 AI_UNAVAILABLE / AI_BUDGET_EXCEEDED |
 | `POST /intro-drafts` | 2차: 입력 검증 → 설명 초안 → 금지어 + unknownNumbers | 400 REQUIRED_FIELD_MISSING, 503 |
 | `POST /insights` | 집계 조회 → 7항목 → schema·numbers·bannedPhrases·smallSample → 실패 시 재생성 | 400 INVALID_RANGE, 422 NO_DATA, 422 INSIGHT_VALIDATION_FAILED, 503 |
 | `GET /jobs/{jobId}` | CREATED·RUNNING·COMPLETED·FAILED | 404 JOB_NOT_FOUND |
@@ -93,12 +93,12 @@
 - 공통 오류 형식 `{ error: { code, message, requestId, details{traceId,…} } }`, X-Request-Id 전파
 - 상태 코드: 400 입력, 401 인증, 403 타 역할·타 기업, 404 없음·내린 상품, 409 중복·상태 불일치, 422 처리 불가, 429, 500, 502 외부, 503 LLM·예산, 504
 
-## 9. 화면 (SCR-001 ~ SCR-034)
+## 9. 화면 (SCR-001 - SCR-034)
 - 공통: 001 랜딩, 002 소비자 로그인, 003 소셜 모의 인증, 004 추가 정보, 034 접근 권한 없음
 - 소비자: 005 홈, 006 장보기, 007 상세, 008 장바구니·009 결제·010 완료(모달), 011 마이페이지, 012 구매 후 반응(Should), 013 후기(PoC 전용)
 - 기업: 014 로그인, 015 가입, 016 상품·진열 관리, 017/018 사전 분석, 019 상품 작성, 020 최종 미리보기, 021 요청 완료, 022 반려 수정·재요청, 023 대시보드·AI 인사이트
-- 운영자: 024 로그인, 025 요청 목록, 026 요청 상세 (027~031 PoC 전용)
-- 화면 상태 정의 UI-001~017 (구버전 요구사항 시트): 빈 상태 문구 등 → 프론트·E2E 검증 항목으로 사용 가능
+- 운영자: 024 로그인, 025 요청 목록, 026 요청 상세 (027-031 PoC 전용)
+- 화면 상태 정의 UI-001-017 (구버전 요구사항 시트): 빈 상태 문구 등 → 프론트·E2E 검증 항목으로 사용 가능
 
 ## 10. 성공 기준 (기획서·MVP·NFR)
 | 항목 | 목표 |
@@ -118,7 +118,7 @@
 | 내용 | 구버전 xlsx (01 1-2) | 서비스 플로우·스키마·AI API 명세 (최신 추정) |
 |---|---|---|
 | 인사이트 7항목 | FR-032 | FR-045 |
-| 이벤트·대시보드 | FR-020~030 | FR-031~040 (스키마), FR-023~045 (플로우) |
+| 이벤트·대시보드 | FR-020-030 | FR-031-040 (스키마), FR-023-045 (플로우) |
 | 가상 결제 | FR-018 | FR-027 |
 | 재시도 실패 | AIR-013 | AIR-015, 운영자 알림 AIR-016 |
 | AI 인용 수치 AC | AC-07 | AC-11 |
@@ -137,7 +137,7 @@
 - P0 AI 인사이트 4가지 검사 + 3회 실패 처리
 - P1 설명 초안 사실 보존(unknownNumbers)·금지어, 1차 분석 실패 분기, 진열 중 수정 차단, 반려 → 재요청
 - P1 필수 입력 차단, DB 제약(스키마 CHECK) 위반 거부
-- P2 프롬프트 인젝션, 예산 상한, 화면 공통 상태(UI-001~017), 360px·키보드 접근성, 대시보드 3초
+- P2 프롬프트 인젝션, 예산 상한, 화면 공통 상태(UI-001-017), 360px·키보드 접근성, 대시보드 3초
 
 ## 13. 미확정 사항 (QA가 추적할 리스크)
 - 소표본 기준 30명, 운영자 승인 화면 범위, 이미지 형식·크기(S-17)
