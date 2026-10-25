@@ -176,6 +176,7 @@ test-cases/*.md       어떻게 확인할지
 
 ### 합의 완료
 - [x] git flow 사용, `develop` 브랜치 운영 (`backend`, `frontend`, `ai`, `infra`에 `develop` 생성 완료)
+- [x] 기본 브랜치는 `develop`으로 한다 (`backend`, `frontend`, `ai`, `infra`)
 - [x] 요구사항 기준은 최신 결정으로 한다 ([`project-context.md` 11장](project-context.md#11-요구사항-기준-최신-결정-채택-))
 
 ### 테스트·리뷰
@@ -188,7 +189,7 @@ test-cases/*.md       어떻게 확인할지
 - [ ] develop 통합 테스트 환경 구성 방식과 담당 (Infra 담당과 논의)
 
 ### 저장소 설정
-- [ ] 4개 레포 기본 브랜치를 `develop`으로 변경 (레포 관리자가 Settings → General → Default branch에서 변경)
+- [ ] 4개 레포 기본 브랜치를 `develop`으로 변경하는 설정 작업 (결정 완료. 레포 관리자가 Settings → General → Default branch에서 변경)
 - [ ] 레포별 빌드 도구 확정 (Gradle/Maven, npm/pnpm, pip/uv/poetry) 후 CLAUDE.md·PR 템플릿의 예시 명령 수정
 
 ### Jira
