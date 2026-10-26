@@ -1,6 +1,6 @@
 # 테스트 계획
 
-> 상태: **초안**. 팀 합의가 필요한 항목은 [8. 팀 합의 안건](#8-팀-합의-안건)에 모았습니다. 합의 후 이 문서를 갱신합니다.
+> 상태: **초안**. 팀 합의가 필요한 항목은 [10. 팀 합의 안건](#10-팀-합의-안건)에 모았습니다. 합의 후 이 문서를 갱신합니다.
 
 ## 1. 목적
 
@@ -155,7 +155,176 @@ feature/*  ──PR──▶  develop  ──▶  release/*  ──▶  main
 - 실패를 재현할 수 있도록, 테스트 환경에 배포된 각 레포의 커밋 SHA 또는 이미지 태그를 기록합니다.
 - JMeter 부하 테스트와 실제 LLM을 호출하는 AI 평가는 비용과 시간 때문에 매 PR이 아니라 release 단계나 주요 변경 시 실행합니다.
 
-## 7. 흐름 요약
+## 7. QA 테스트 실행 흐름
+
+### QA 테스트는 실행 중인 서비스를 검사합니다
+
+| | 개발 레포 단위 테스트 | `qa` 레포 테스트 |
+|---|---|---|
+| 검사 대상 | 그 레포의 소스 코드 | **실제로 띄운 서비스** (backend + ai + DB + frontend) |
+| 필요한 것 | 소스 코드 | 서비스가 모두 실행 중인 환경 |
+| 비유 | 부품을 공장에서 검사 | 완성된 차를 도로에서 주행 |
+
+`qa` 레포에는 서비스 소스 코드가 없습니다. "서비스에 이런 요청을 보내면 이런 결과가 나와야 한다"는 테스트만 둡니다.
+
+### 예: backend에 이벤트 저장 기능이 병합됐을 때
+
+```
+① backend 레포
+   feature/event-collect → develop PR
+   └─ backend CI: 단위 테스트 통과 → 병합
+
+② backend 레포 (병합 직후 자동)
+   develop 기준 Docker 이미지 빌드
+   └─ 이미지 저장소(GHCR)에 업로드: backend:develop-<커밋 SHA>
+
+③ qa 레포
+   1. 서비스 띄우기 (8장)
+   2. 헬스체크로 모든 서비스 준비 확인
+   3. 테스트 데이터 넣기 (test-data/)
+   4. API 테스트 실행 (api-tests/, pytest)
+      예: 같은 이벤트 ID 두 번 전송 → 1건만 저장되는가
+   5. E2E 테스트 실행 (e2e/, Playwright)
+      예: 소비자 100명 조회·15명 구매 → 대시보드에 15%가 보이는가
+   6. 결과 리포트와 테스트한 이미지 태그 기록
+
+④ 결과
+   통과 → 끝
+   실패 → QA가 리포트 확인·재현 → Jira 버그 등록
+        → 해당 개발 레포에서 수정 PR (재발 방지 테스트 포함)
+        → 병합되면 ②부터 다시
+```
+
+**버그 수정은 `qa` 레포가 아니라 해당 개발 레포에서 합니다.** `qa` 레포는 문제를 찾고 알리는 역할입니다.
+
+### ③을 시작하는 방법
+
+| 방법 | 동작 | 비고 |
+|---|---|---|
+| 수동 실행 | Actions 탭에서 직접 실행 (`workflow_dispatch`) | 처음 시작할 때 |
+| 정기 실행 | 매일 밤 1회 자동 실행 (`schedule`) | 문제를 다음 날 알게 됨 |
+| 병합 시 자동 실행 | 개발 레포 워크플로가 병합 후 `qa` 레포에 실행 신호 전송 (`repository_dispatch`) | 가장 빠름. 레포 간 신호용 토큰 필요 |
+
+**수동 → 정기 → 병합 시 자동** 순서로 늘립니다. 비공개 레포는 Actions 사용 시간이 월 2,000분이라 처음부터 병합마다 실행하면 금방 소진됩니다.
+
+### `qa` 레포 안에서 일어나는 작업
+
+| 종류 | 예 | PR에서 일어나는 일 |
+|---|---|---|
+| 문서 | 테스트 케이스, RTM, 테스트 계획 | 리뷰 후 병합. 실행할 것이 없음 |
+| 테스트 코드 | `api-tests/test_event_dedup.py` 추가 | CI가 새 테스트를 현재 develop 환경에 실제로 실행해 **테스트 코드 자체가 맞는지** 확인. 테스트가 틀리면 멀쩡한 서비스를 버그로 오해함 |
+
+## 8. 테스트 환경 구성
+
+### 개념
+
+- **Docker 이미지**: 서비스 실행에 필요한 런타임·코드·설정을 담은 상자. 어느 컴퓨터에서든 같은 방식으로 실행됩니다.
+- **docker compose**: 이미지 여러 개를 어떤 순서로, 어떻게 연결해서 켤지 적은 설정 파일입니다.
+
+| 이미지 | 내용 |
+|---|---|
+| backend | Java + Spring Boot 앱 + 설정 |
+| ai | Python + FastAPI 앱 + 설정 |
+| postgres | PostgreSQL 17 공식 이미지 |
+| frontend | 빌드된 React 파일 + 웹 서버 |
+
+### 방식: CI에서 매번 띄우기
+
+GitHub Actions가 빌려주는 임시 컴퓨터에서 서비스 전체를 띄우고, 테스트가 끝나면 컴퓨터째로 지웁니다.
+
+```
+GitHub Actions 임시 컴퓨터(Ubuntu) 1대
+   ├─ 1. qa 레포 받기 (테스트 코드, compose 파일)
+   ├─ 2. 이미지 저장소 로그인 (비공개 이미지)
+   ├─ 3. docker compose up → 이미지 4개 실행
+   │      localhost:3000 (화면), localhost:8080 (backend)
+   ├─ 4. 헬스체크 통과까지 대기
+   ├─ 5. pytest → localhost:8080, Playwright → localhost:3000
+   ├─ 6. 결과 리포트 저장
+   └─ 7. 종료 → 임시 컴퓨터 삭제
+```
+
+- 매번 새 환경에서 시작하므로 테스트끼리 데이터가 섞이지 않습니다.
+- PoC의 `playwright.config.cjs` `webServer`가 `index.html` 하나를 띄운 방식을 서비스 4개로 넓힌 것입니다.
+
+### compose 파일 예시 (`docker-compose.test.yml`)
+
+```yaml
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: test
+    healthcheck:
+      test: pg_isready
+
+  backend:
+    image: ghcr.io/rocket-boyzz/backend:develop
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/postgres
+      AI_URL: http://ai:8000
+    ports: ["8080:8080"]
+
+  ai:
+    image: ghcr.io/rocket-boyzz/ai:develop
+    environment:
+      LLM_MODE: mock
+    ports: ["8000:8000"]
+
+  frontend:
+    image: ghcr.io/rocket-boyzz/frontend:develop
+    ports: ["3000:80"]
+```
+
+이미지 이름·환경변수·포트는 예시입니다. 각 서비스가 만들어지면 실제 값으로 바꿉니다.
+
+### 외부 서비스는 가짜(mock)로 바꿉니다
+
+실제 LLM·네이버 API를 매번 부르면 비용이 들고, 결과가 매번 달라 테스트가 불안정해지며, 외부 장애에 테스트가 실패합니다.
+
+| 대상 | 평소 테스트 | 실제 호출 시점 |
+|---|---|---|
+| LLM | 정해진 답을 돌려주는 가짜 | release 전 AI 품질 평가 (NFR-004, NFR-005) |
+| 네이버 API | 저장해 둔 응답을 돌려주는 가짜 | 연동 확인할 때만 |
+
+ai 서버에 가짜로 바꾸는 설정 스위치(예: `LLM_MODE=mock`)가 필요합니다.
+
+### 다른 방식과 비교
+
+| | CI에서 매번 띄우기 (채택) | 공용 개발 서버 |
+|---|---|---|
+| 준비 | compose 파일 하나 | 서버 운영, 배포 자동화 |
+| 비용 | Actions 사용 시간 | 서버 비용이 계속 발생 |
+| 데이터 | 매번 깨끗함 | 팀원이 쓰던 데이터가 섞임 |
+| 시작 시간 | 매번 1-3분 | 바로 가능 |
+| 팀원 화면 확인 | 불가 | 가능 |
+
+6주 일정에서는 매번 띄우기로 시작하고, 팀원이 화면을 함께 봐야 할 때 공용 개발 서버를 추가합니다.
+
+### 레포별 준비 사항
+
+| 담당 | 할 일 |
+|---|---|
+| backend, ai, frontend 개발자 | `Dockerfile` 작성 |
+| 각 개발 레포 CI | develop 병합 시 이미지를 빌드해 GHCR에 업로드 (태그: `develop`, `develop-<커밋 SHA>`) |
+| backend, ai 개발자 | 헬스체크 주소 (예: `/health`) |
+| ai 개발자 | LLM·네이버 API를 가짜로 바꾸는 설정 스위치 |
+| infra 담당 + QA | `docker-compose.test.yml` 작성 |
+| QA | `qa` 레포 워크플로: compose 실행 → 테스트 → 정리 |
+
+- **테스트 전용 compose는 `qa` 레포**에, 운영 배포 설정은 `infra` 레포에 둡니다.
+
+### 지금 할 수 있는 것
+
+개발 레포가 아직 비어 있어 ②·③은 서비스가 생긴 뒤에 진행합니다.
+
+1. **지금:** P0 테스트 케이스 작성, 각 레포 `docs/qa/`에 배포
+2. **서비스가 생기면:** infra 담당과 함께 `docker-compose.test.yml` 작성
+3. **그다음:** 첫 API 테스트를 넣고 수동 실행으로 확인
+
+## 9. 흐름 요약
 
 ```
 요구사항 정의서
@@ -172,7 +341,7 @@ test-cases/*.md       어떻게 확인할지
 실패 → Jira 버그 등록 → 수정 PR에 재발 방지 테스트 추가
 ```
 
-## 8. 팀 합의 안건
+## 10. 팀 합의 안건
 
 ### 합의 완료
 - [x] git flow 사용, `develop` 브랜치 운영 (`backend`, `frontend`, `ai`, `infra`에 `develop` 생성 완료)
@@ -191,6 +360,13 @@ test-cases/*.md       어떻게 확인할지
 ### 저장소 설정
 - [x] 4개 레포 기본 브랜치를 `develop`으로 변경 (설정 완료)
 - [ ] 레포별 빌드 도구 확정 (Gradle/Maven, npm/pnpm, pip/uv/poetry) 후 CLAUDE.md·PR 템플릿의 예시 명령 수정
+
+### 테스트 환경
+- [ ] 각 서비스 `Dockerfile`과 develop 병합 시 GHCR 이미지 업로드
+- [ ] backend·ai 헬스체크 주소
+- [ ] ai 서버의 LLM·네이버 API 가짜 모드 스위치
+- [ ] `docker-compose.test.yml` 작성 (infra 담당 + QA, `qa` 레포에 둠)
+- [ ] `qa` 테스트 실행 방식 단계 (수동 → 정기 → 병합 시 자동)
 
 ### Jira
 - [ ] 새 Jira 프로젝트 생성 여부와 시점 (현재 프로젝트는 연습용)
