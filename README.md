@@ -40,6 +40,6 @@ qa/
 - [x] 요구사항 기준 확정: 최신 결정 채택 (`docs/project-context.md` 11장)
 - [ ] 결정반영본 원문으로 요구사항 번호 전체 대조
 - [x] 개발 레포 4개에 CLAUDE.md·PR 템플릿 초안, `develop` 브랜치 생성
-- [ ] RTM 초안 (Must 범위)
+- [x] RTM 초안 (Must 범위, 72행 · TC 94개 배정)
 - [ ] P0 테스트 케이스 작성
 - [ ] E2E·API 테스트 환경 구성과 CI 연결
