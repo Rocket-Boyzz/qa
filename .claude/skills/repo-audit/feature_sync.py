@@ -169,6 +169,24 @@ def write(repo_name, qa_ref):
             if not step.exists():
                 step.write_text(f'from pytest_bdd import scenarios\n\nscenarios("../features/{fname}")\n')
                 written.append(step.relative_to(repo))
+        if repo_name == "frontend":
+            # vitest-cucumber는 spec이 loadFeature한 .feature만 실행한다. 구현할 때 이 spec에 시나리오를 채운다.
+            spec = out_dir / f"{fname}.spec.tsx"
+            if not spec.exists():
+                spec.write_text(
+                    "import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';\n"
+                    "import { cleanup } from '@testing-library/react';\n"
+                    "import { test } from 'vitest';\n\n"
+                    f"const feature = await loadFeature('./{fname}');\n\n"
+                    "// 시나리오가 모두 @todo면 describeFeature가 빈 묶음을 만들어 Vitest가 실패한다.\n"
+                    "// @todo가 빠진 시나리오가 하나라도 생기면 describeFeature를 실행하고, 이 파일에 구현하지 않았으면 red가 된다.\n"
+                    "if (feature.scenarii.every((scenario) => scenario.tags.has('todo'))) {\n"
+                    "  test.todo(`${feature.name}: 모든 시나리오가 @todo`);\n"
+                    "} else {\n"
+                    "  describeFeature(feature, ({ AfterEachScenario }) => {\n"
+                    "    AfterEachScenario(() => {\n      cleanup();\n    });\n  });\n}\n"
+                )
+                written.append(spec.relative_to(repo))
     return written
 
 

@@ -40,6 +40,27 @@ setVitestCucumberConfiguration({ ...getVitestCucumberConfiguration(), excludeTag
 - `@todo`만 실행하는 명령은 없다. red 단계에서는 해당 시나리오의 `@todo`를 지우고 그 영역 파일을 실행한다.
 - `.feature`에 있는데 spec에서 구현하지 않은 시나리오는 `ScenarioNotCalledError: Scenario: ... was not called`로, 빠진 단계는 `... was not called`로 실패한다. 이것이 red다.
 
+## 시나리오가 모두 `@todo`인 spec
+
+QA가 `.feature`를 처음 복사할 때 spec 뼈대도 함께 만든다(qa `repo-audit`). 시나리오가 모두 `@todo`면 `describeFeature`가 빈 묶음을 만들어 Vitest가 "No test found in suite"로 실패하므로, 뼈대는 그때 `test.todo`만 남긴다.
+
+```tsx
+const feature = await loadFeature('./auth.feature');
+
+if (feature.scenarii.every((scenario) => scenario.tags.has('todo'))) {
+  test.todo(`${feature.name}: 모든 시나리오가 @todo`);
+} else {
+  describeFeature(feature, ({ AfterEachScenario }) => {
+    AfterEachScenario(() => {
+      cleanup();
+    });
+    // 여기에 @todo를 지운 시나리오를 구현한다
+  });
+}
+```
+
+`@todo`를 하나 지우면 `describeFeature`가 실행되고, 그 시나리오를 아직 구현하지 않았으면 red가 된다. 모든 시나리오를 구현하면 `if` 분기를 지워도 된다.
+
 ## 연결 코드 모양
 
 ```tsx
