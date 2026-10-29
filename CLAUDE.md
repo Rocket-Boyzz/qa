@@ -46,4 +46,5 @@ Confluence 요구사항정의서 → docs/rtm.csv → test-cases/*.feature → �
 - `/task-context ROC-123`: `docs-reader` 서브에이전트로 Jira Task와 필요한 Confluence 문서를 불러온다. 세션에서 이미 띄웠으면 이어서 부른다.
 - `adr`: 결정 기록. 팀 공통은 Confluence, 이 레포만의 결정은 `docs/adr/`.
 - `bdd-test`: 개발 레포에 배포하는 BDD 테스트 규칙의 원본. 이 레포에서는 `.feature` 문장 규칙을 확인할 때 참고한다.
+- `repo-audit`: 개발 레포 검수(시나리오 동기화, 남은 `@todo`, 실행 환경, RTM 갱신 후보, CI·PR)와 `.feature` 복사본 최신화. 복사는 손으로 하지 않고 `feature_sync.py write`로 한다.
 - `api-convention`, `ai-agent-rules`: API 테스트·AI 검증 TC를 쓸 때 오류 형식·상태 코드·금지 표현 기준으로 참고한다.

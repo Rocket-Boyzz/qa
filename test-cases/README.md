@@ -144,7 +144,8 @@ Feature: 대시보드 지표
 
 ## 개발 레포로 전달
 
-1. 영역 `.feature`에서 그 레포 계층 태그(backend `@BE`·`@DB`·`@API`, ai `@AI`, frontend `@FE`)가 붙은 시나리오를 모읍니다.
+1. 영역 `.feature`에서 그 레포 계층 태그(backend `@BE`·`@DB`, ai `@AI`, frontend `@FE`)가 붙은 시나리오를 모읍니다. `@API`(서비스 간 통합)와 `@E2E`는 이 레포 `api-tests/`·`e2e/`에서 실행하므로 개발 레포로 복사하지 않습니다.
+   복사는 `python3 .claude/skills/repo-audit/feature_sync.py write <레포>`로 합니다(`repo-audit` 스킬).
 2. 문장을 바꾸지 않고 각 레포의 `.feature` 폴더에 복사하고, 시나리오마다 `@todo`를 붙여 PR로 올립니다. 폴더 위치는 각 레포 `bdd-test` 스킬을 따릅니다.
 3. 개발자(또는 에이전트)는 맡은 TC의 `@todo`를 지워 실패를 확인하고, 연결 코드와 구현으로 통과시킵니다. `@todo` 삭제, 연결 코드, 구현은 한 PR에 담습니다.
 4. QA는 PR 리뷰에서 `.feature` 문장이 바뀌지 않았는지, 지운 `@todo`를 다시 붙이지 않았는지 확인하고, 병합되면 RTM `status`를 `통과`로 바꿉니다.
