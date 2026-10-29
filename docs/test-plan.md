@@ -43,7 +43,7 @@
 
 | 단계 | QA (박태정) | 개발 담당자 |
 |---|---|---|
-| 개발 전 | 테스트 케이스로 필수 확인 항목 정리, 각 레포 `docs/qa/`에 배포 | 필수 항목을 보고 구현 범위 파악 |
+| 개발 전 | 테스트 케이스(`.feature`)로 필수 확인 항목 정리, 각 레포에 `@todo`로 복사 | `@todo` 시나리오를 보고 구현 범위 파악 |
 | 개발 중 | 기대 결과가 애매하면 기준 결정 | 기능 코드와 단위 테스트 작성 |
 | PR 리뷰 | 필수 TC가 테스트에 빠지지 않았는지 확인 | 리뷰 반영 |
 | develop 병합 후 | 통합·E2E 테스트 실행, 버그를 Jira에 등록 | 버그 수정과 재발 방지 테스트 추가 |
@@ -57,42 +57,47 @@
 
 ## 4. 테스트 요구사항 전달 방식
 
+TC는 Gherkin `.feature`로 쓰고, 개발 레포는 Cucumber 계열 실행기로 그대로 실행합니다([ADR-024](https://rocket-boyzz.atlassian.net/wiki/spaces/VZCMZ/pages/6094850/ADR+2026-10-29)). 작성 규칙은 [`test-cases/README.md`](../test-cases/README.md)에 있습니다.
+
 ### 원본과 배포본
 
 | 위치 | 내용 | 읽는 사람 |
 |---|---|---|
-| `qa` 레포 `test-cases/`, `docs/rtm.csv` | **원본.** 전체 TC, 요구사항 연결, 통합·E2E TC 포함 | QA |
-| 각 개발 레포 `docs/qa/test-requirements.md` | **배포본.** 그 레포가 지켜야 할 항목만, TC ID 포함 | 팀원, Claude |
+| `qa` 레포 `test-cases/*.feature`, `docs/rtm.csv` | **원본.** 전체 TC, 요구사항 연결, 통합·E2E TC 포함. `@todo` 없음 | QA |
+| 각 개발 레포 `.feature` 폴더 | **배포본.** 그 레포 계층 태그가 붙은 시나리오만, 문장 그대로 + `@todo` | 팀원, Claude |
+
+| 레포 | 실행기 | `.feature` 위치 (제안) |
+|---|---|---|
+| backend | Cucumber-JVM (`cucumber-java`·`cucumber-spring`·`cucumber-junit-platform-engine`) | `src/test/resources/features/` |
+| ai | pytest-bdd | `tests/features/` |
+| frontend | `@amiceli/vitest-cucumber` | `src/features/` |
 
 - `qa` 레포는 QA 전용 비공개 레포라서 다른 팀원의 Claude가 읽을 수 없습니다. Claude가 참고하려면 파일이 해당 레포 안에 있어야 합니다.
-- 전체를 복사하지 않습니다. 범위 밖 내용이 있으면 Claude가 엉뚱한 범위까지 구현하려 하고, 원본과 내용이 어긋나기 쉽습니다.
+- 전체를 복사하지 않습니다. 범위 밖 시나리오가 있으면 Claude가 엉뚱한 범위까지 구현하려 하고, 원본과 내용이 어긋나기 쉽습니다.
 - TC를 바꾸면 원본을 먼저 고치고, 해당 레포의 배포본을 PR로 갱신합니다.
 
-### 배포본 예시 (`backend/docs/qa/test-requirements.md`)
+### `@todo`로 시작하는 TDD
 
-```markdown
-# 백엔드 테스트 필수 항목
-기능을 구현할 때 아래 항목을 단위·통합 테스트로 함께 작성합니다.
-테스트 메서드 이름이나 @DisplayName에 TC ID를 남깁니다.
-
-## 이벤트 수집
-- [TC-EVT-001] 같은 이벤트 ID를 두 번 보내면 1건만 저장된다
-- [TC-EVT-002] virtual_purchase인데 quantity가 없으면 거부한다
-
-## 권한
-- [TC-AUTH-010] 기업 A가 기업 B 상품의 대시보드를 요청하면 403
+```
+① QA: 개발 레포에 .feature를 @todo와 함께 PR → CI는 @todo를 건너뛰어 통과 → 병합
+② 개발자·에이전트: 맡은 TC의 @todo 삭제 → 실행해서 실패 확인(red)
+③ 연결 코드(step definition)와 구현 → 통과(green) → 정리
+④ PR = @todo 삭제 + 연결 코드 + 구현. QA가 리뷰에서 문장 변경·@todo 재부착을 확인
 ```
 
-### 각 레포 CLAUDE.md에 추가할 내용
+- `@todo`는 QA가 처음 넣을 때만 붙입니다. 한 번 지운 `@todo`를 다시 붙이지 않습니다.
+- RTM `status`: 원본에 시나리오가 있으면 `작성`, 해당 레포에서 `@todo`가 빠지고 CI가 통과하면 `통과`.
 
-```markdown
-## 테스트
-- 기능을 구현하기 전에 `docs/qa/test-requirements.md`에서 관련 항목을 찾고, 같은 PR에 테스트를 함께 작성한다.
-- 테스트 이름에 TC ID를 남긴다.
-```
+### 각 레포 에이전트 지침
 
-- 배포본과 CLAUDE.md 수정은 **QA가 각 레포에 PR로 직접 올립니다.** 팀원은 리뷰·승인만 합니다.
-- CLAUDE.md는 Claude가 따르려고 하는 안내일 뿐 강제 장치가 아닙니다. 실제로 지켜졌는지는 PR 리뷰에서 확인합니다.
+각 레포 `.claude/skills/bdd-test/`(원본: 이 레포 `.claude/skills/bdd-test/`)에 규칙을 두고 implementer·reviewer 에이전트에 연결합니다. ai 레포는 ROC-147로 적용했고, backend·frontend는 ROC-148·149에서 적용합니다.
+
+- implementer: `@todo` 삭제 → red 확인 → 연결 코드·구현 → green 순서로 구현하고 red·green 결과를 보고합니다.
+- reviewer: `.feature` 문장 변경, `@todo` 재부착, red 기록을 확인합니다.
+- 담당자는 `/bdd-test check`로 자기 레포 테스트가 규칙을 지키는지 점검합니다(코드는 고치지 않고 목록만 보고).
+
+- 배포본과 스킬 추가는 **QA가 각 레포에 PR로 직접 올립니다.** 팀원은 리뷰·승인만 합니다.
+- 스킬은 Claude가 따르려고 하는 안내일 뿐 강제 장치가 아닙니다. 실제로 지켜졌는지는 PR 리뷰에서 확인합니다.
 
 ## 5. CI와 PR 리뷰
 
@@ -320,7 +325,7 @@ ai 서버에 가짜로 바꾸는 설정 스위치(예: `LLM_MODE=mock`)가 필�
 
 개발 레포가 아직 비어 있어 ②·③은 서비스가 생긴 뒤에 진행합니다.
 
-1. **지금:** P0 테스트 케이스 작성, 각 레포 `docs/qa/`에 배포
+1. **지금:** P0 테스트 케이스(`.feature`) 작성, 각 레포에 `@todo`로 복사
 2. **서비스가 생기면:** infra 담당과 함께 `docker-compose.test.yml` 작성
 3. **그다음:** 첫 API 테스트를 넣고 수동 실행으로 확인
 
@@ -331,11 +336,11 @@ ai 서버에 가짜로 바꾸는 설정 스위치(예: `LLM_MODE=mock`)가 필�
    ↓ 확인 항목 추출
 docs/rtm.csv          무엇을 확인할지
    ↓
-test-cases/*.md       어떻게 확인할지
+test-cases/*.feature  어떻게 확인할지 (Gherkin)
    ↓ 레포별로 나눠 배포
-각 레포 docs/qa/      개발자와 Claude가 참고
+각 레포 .feature      @todo로 복사, 개발자와 Claude가 TDD로 구현
    ↓ 자동화
-   ├─ 각 개발 레포 단위 테스트   ← 개발자 작성, PR CI에서 실행
+   ├─ 각 개발 레포 .feature·단위 테스트 ← 개발자 작성, PR CI에서 실행
    └─ qa 레포 e2e/, api-tests/  ← QA 작성, develop 병합 후 실행
    ↓
 실패 → Jira 버그 등록 → 수정 PR에 재발 방지 테스트 추가
@@ -350,7 +355,7 @@ test-cases/*.md       어떻게 확인할지
 
 ### 테스트·리뷰
 - [ ] 단위 테스트는 기능을 만든 사람이 같은 PR에 함께 올린다
-- [ ] QA는 각 레포 `docs/qa/test-requirements.md`로 필수 항목을 공유하고, PR 리뷰에서 누락을 확인한다
+- [ ] QA는 각 레포에 `.feature`를 `@todo`로 복사해 필수 항목을 공유하고, PR 리뷰에서 누락을 확인한다 (ADR-024, 제안)
 - [ ] P0 규칙의 통합 테스트는 QA가 작성할 수 있고, 해당 레포 담당자가 리뷰한다
 - [ ] 각 레포 CLAUDE.md 테스트 규칙 확정 (초안 반영 완료, 합의 후 "초안" 표시 제거)
 - [ ] PR 템플릿 확정 (초안 반영 완료, 합의 후 "초안" 표시 제거)
