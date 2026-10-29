@@ -27,7 +27,15 @@ REPOS = {
     "ai": ("tests/features", {"@AI"}),
     "frontend": ("src/features", {"@FE"}),
 }
+# 레포가 확인할 수 없는 단계(test-cases/README.md 검증 계층). backend·ai에는 화면이 없고,
+# frontend는 서버 응답·저장 건수를 볼 수 없다. frontend의 "저장"은 브라우저 저장일 수 있어 넣지 않는다.
+UNCHECKABLE = {
+    "backend": re.compile(r"화면|보인다|버튼"),
+    "ai": re.compile(r"화면|보인다|버튼"),
+    "frontend": re.compile(r"응답|상태 코드|\d+건"),
+}
 SCENARIO = re.compile(r"^\s*(Scenario|Scenario Outline|Scenario Template|Example):")
+STEP = re.compile(r"^\s*(Given|When|Then|And|But)\s")
 TAG_OR_COMMENT = re.compile(r"^\s*[#@]")
 TC = re.compile(r"@TC-[A-Z]+-\d{3}")
 
@@ -128,6 +136,9 @@ def check(repo_name, qa_ref, repo_ref):
         for b in blocks:
             c = c_by_name.pop(name(b), None)
             tc = ",".join(sorted(TC.findall(" ".join(tags(b))))) or "-"
+            for line in b:
+                if STEP.match(line) and UNCHECKABLE[repo_name].search(line):
+                    problems.append(f"{fname}: {repo_name}가 확인할 수 없는 문장 [{tc}] {line.strip()}")
             if c is None:
                 problems.append(f"{fname}: 복사 안 된 시나리오 [{tc}] {name(b)}")
             elif without_todo(c) != b:
