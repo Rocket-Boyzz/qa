@@ -34,14 +34,17 @@ class RunCucumberTest {
 }
 ```
 
-Spring 컨텍스트 설정은 한 클래스에만 둔다:
+Spring 컨텍스트 설정은 한 클래스(`bdd/CucumberSpringConfiguration.java`)에만 둔다. API 테스트와 같은 구성이라 컨텍스트 캐시를 함께 쓴다:
 ```java
 @CucumberContextConfiguration
 @SpringBootTest
 @AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
 class CucumberSpringConfiguration {
 }
 ```
+
+로컬 실행에는 JDK 21과 Docker(Testcontainers PostgreSQL 17)가 필요하다. 없으면 PR의 CI 결과로 확인한다.
 
 ## 실행
 
