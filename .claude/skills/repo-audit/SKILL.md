@@ -26,6 +26,7 @@ qa 원본 `test-cases/*.feature`(ADR-024)를 기준으로 개발 레포를 점�
 2. **시나리오 동기화**: `python3 .claude/skills/repo-audit/feature_sync.py check --qa-ref origin/develop`. 레포별로 다음을 읽는다.
    - 복사본 없음·복사 안 된 시나리오: 최신화 대상
    - 문장이 원본과 다름·원본에 없는 시나리오: 개발 레포가 문장을 바꿨거나 원본이 바뀐 것. 어느 쪽인지 `git log`로 확인
+   - 확인할 수 없는 문장: 원본 시나리오에 그 레포 계층이 확인할 수 없는 단계(backend·ai의 화면 문장, frontend의 응답·건수 문장)가 있다. 원본을 계층별 시나리오로 나눌 후보다(`test-cases/README.md` 검증 계층)
    - 남은 `@todo`·구현 완료 수(TC별)
 3. **실행 환경**: `git -C ../<레포> show origin/develop:<파일>`로 bdd-test 스킬(`.claude/skills/bdd-test/SKILL.md`), `@todo` 제외 설정(backend `build.gradle`의 `cucumber.filter.tags`, ai `pyproject.toml`의 `-m 'not todo'`, frontend 설정 파일의 `excludeTags`)이 있는지 본다.
 4. **`@todo` 규칙**: `git -C ../<레포> log origin/develop -p -S '@todo' -- '*.feature'`에서 한 번 지운 `@todo`를 다시 붙인 커밋이 있는지 본다.
