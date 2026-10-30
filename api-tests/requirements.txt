@@ -1,3 +1,5 @@
-# api-tests 의존성(ROC-72). pytest는 9.2 미만으로 묶는다(.claude/skills/bdd-test/python.md의 pytest-bdd 9.0.0 호환 문제).
+# api-tests 의존성. pytest는 9.2 미만으로 묶는다(.claude/skills/bdd-test/python.md의 pytest-bdd 9.0.0 호환 문제).
 pytest>=9.1.1,<9.2
+pytest-bdd>=9.0.0,<10
 requests>=2.34
+psycopg[binary]>=3.2

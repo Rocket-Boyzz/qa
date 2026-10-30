@@ -71,6 +71,7 @@ TC는 Gherkin `.feature`로 쓰고, 개발 레포는 Cucumber 계열 실행기�
 | backend | Cucumber-JVM (`cucumber-java`·`cucumber-spring`·`cucumber-junit-platform-engine`) | `src/test/resources/features/` |
 | ai | pytest-bdd | `tests/features/` |
 | frontend | `@amiceli/vitest-cucumber` | `src/features/` |
+| qa `api-tests/` | pytest-bdd | 복사하지 않고 `test-cases/` 원본을 그대로 읽는다. `@API` 시나리오만 실행 |
 
 - `qa` 레포는 QA 전용 비공개 레포라서 다른 팀원의 Claude가 읽을 수 없습니다. Claude가 참고하려면 파일이 해당 레포 안에 있어야 합니다.
 - 전체를 복사하지 않습니다. 범위 밖 시나리오가 있으면 Claude가 엉뚱한 범위까지 구현하려 하고, 원본과 내용이 어긋나기 쉽습니다.

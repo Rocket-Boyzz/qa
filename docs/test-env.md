@@ -48,7 +48,7 @@ scripts/test-env.sh down    # 컨테이너와 DB 데이터까지 삭제
 |---|---|---|
 | backend | `curl -s localhost:8080/actuator/health` | `{"status":"UP"}` |
 | ai | `curl -s localhost:8000/health` | `{"status":"ok"}` |
-| 한 번에 | 아래 테스트 실행 | `test_smoke.py` 6개 통과 |
+| 한 번에 | 아래 테스트 실행 | `test_smoke.py` 6개 통과(`test_event.py`도 함께 실행됨) |
 
 테스트 실행(로컬):
 
@@ -57,7 +57,7 @@ python3 -m venv .venv && .venv/bin/pip install -r api-tests/requirements.txt   #
 .venv/bin/python -m pytest api-tests
 ```
 
-`api-tests/test_smoke.py`가 서비스 응답, 시드 상품, 소비자·기업·운영자 계정 얻기를 확인합니다.
+`api-tests/test_smoke.py`가 서비스 응답, 시드 상품, 소비자·기업·운영자 계정 얻기를 확인하고, `api-tests/test_event.py`가 `test-cases/event.feature`의 `@API` 시나리오를 실행합니다([`api-tests/README.md`](../api-tests/README.md)).
 
 ## 테스트 데이터
 
@@ -113,6 +113,7 @@ backend가 AI 서버를 부르는 코드와 주소 환경변수도 아직 없습
 | `test-data/seed.sql` | 실제 PostgreSQL 17(backend Flyway V1~V4 적용 뒤)에 적재 확인. 상품 2개·운영자 1개·카테고리 3개, 재실행해도 같다 |
 | `api-tests/test_smoke.py` | 6개 모두 통과(서비스 응답, 시드 상품, 소비자 가입, 기업 가입, 운영자 로그인) |
 | GitHub Actions 워크플로 | **실행하지 못함.** Secret `APP_REPOS_TOKEN`이 없다. 로컬 실행과 같은 `scripts/test-env.sh up`·pytest를 쓰므로 로컬 결과와 같으리라 보지만(추정) 실제 runner에서는 확인하지 못했다 |
+| `api-tests/test_event.py` | 실제 환경에서 `pytest api-tests` 전체 실행: **16 passed, 1 xfailed**(smoke 6 + event.feature 10 통과). xfail 1개는 같은 `Idempotency-Key`로 주문을 다시 요청하면 주문이 2건 생기는 backend 미구현(ROC-126). 두 번 연속 실행해도 같은 결과(소비자를 테스트마다 새로 가입시킴) |
 
 ## 후속
 
