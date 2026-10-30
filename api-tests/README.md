@@ -10,4 +10,25 @@ pytest로 서비스 경계를 넘는 API 동작을 검증합니다. 단일 서�
 - 이벤트 수집 API: 같은 이벤트 ID 재전송 시 1건만 저장
 - 데이터 정확성: API가 반환한 지표와 원천 DB(`behaviorEvent`) 독립 재계산 비교
 
-환경 구성(파이썬 버전, 의존성, 대상 서버 주소)은 백엔드·AI 서버가 실행 가능해지면 추가합니다.
+## 실행
+
+서비스를 먼저 띄웁니다([`docs/test-env.md`](../docs/test-env.md)).
+
+```bash
+scripts/test-env.sh up
+python3 -m venv .venv && .venv/bin/pip install -r api-tests/requirements.txt   # 처음 한 번
+set -a; . ./.env.test; set +a
+.venv/bin/python -m pytest api-tests
+```
+
+| 환경변수 | 내용 | 기본값 |
+|---|---|---|
+| `JWT_SECRET` | 가입용 토큰 서명 키(backend와 같은 값). `.env.test` | 필수 |
+| `OPERATOR_PASSWORD` | 시드 운영자 비밀번호. `.env.test` | 운영자 로그인 테스트에 필요 |
+| `BACKEND_URL`, `AI_URL` | 대상 서버 주소 | `http://localhost:8080`, `http://localhost:8000` |
+
+| 파일 | 내용 |
+|---|---|
+| `test_smoke.py` | 환경이 살아 있는지: 서비스 응답, 시드 상품, 소비자·기업·운영자 계정 얻기 |
+| `support.py` | 공용 함수: backend 호출, 가입용 토큰 서명, 소비자 가입 |
+| `conftest.py` | 공용 fixture: 20대 여성 소비자 |

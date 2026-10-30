@@ -179,9 +179,9 @@ feature/*  ──PR──▶  develop  ──▶  release/*  ──▶  main
    feature/event-collect → develop PR
    └─ backend CI: 단위 테스트 통과 → 병합
 
-② backend 레포 (병합 직후 자동)
-   develop 기준 Docker 이미지 빌드
-   └─ 이미지 저장소(GHCR)에 업로드: backend:develop-<커밋 SHA>
+② 이미지 준비 (ROC-72에서 변경: 이미지를 미리 올리지 않는다)
+   qa 워크플로가 backend·ai·infra 소스(develop 또는 지정한 ref)를 받아
+   └─ infra의 Dockerfile로 직접 빌드. 테스트한 커밋 SHA를 실행 요약에 남긴다 (docs/test-env.md)
 
 ③ qa 레포
    1. 서비스 띄우기 (8장)
@@ -240,9 +240,9 @@ GitHub Actions가 빌려주는 임시 컴퓨터에서 서비스 전체를 띄우
 ```
 GitHub Actions 임시 컴퓨터(Ubuntu) 1대
    ├─ 1. qa 레포 받기 (테스트 코드, compose 파일)
-   ├─ 2. 이미지 저장소 로그인 (비공개 이미지)
-   ├─ 3. docker compose up → 이미지 4개 실행
-   │      localhost:3000 (화면), localhost:8080 (backend)
+   ├─ 2. backend·ai·infra 소스 받기 (비공개 레포, 읽기 토큰)
+   ├─ 3. docker compose up --build → 이미지 빌드 후 실행 (현재 db·ai·backend, frontend는 ROC-73)
+   │      localhost:8080 (backend), localhost:8000 (ai)
    ├─ 4. 헬스체크 통과까지 대기
    ├─ 5. pytest → localhost:8080, Playwright → localhost:3000
    ├─ 6. 결과 리포트 저장
@@ -252,38 +252,16 @@ GitHub Actions 임시 컴퓨터(Ubuntu) 1대
 - 매번 새 환경에서 시작하므로 테스트끼리 데이터가 섞이지 않습니다.
 - PoC의 `playwright.config.cjs` `webServer`가 `index.html` 하나를 띄운 방식을 서비스 4개로 넓힌 것입니다.
 
-### compose 파일 예시 (`docker-compose.test.yml`)
+### compose 파일 (`docker-compose.test.yml`)
 
-```yaml
-services:
-  db:
-    image: postgres:17
-    environment:
-      POSTGRES_PASSWORD: test
-    healthcheck:
-      test: pg_isready
+실제 파일은 레포 루트의 [`docker-compose.test.yml`](../docker-compose.test.yml)이고, 띄우는 방법은 [`test-env.md`](test-env.md)입니다. 처음 이 문서에 둔 예시와 달라진 점:
 
-  backend:
-    image: ghcr.io/rocket-boyzz/backend:develop
-    depends_on:
-      db: { condition: service_healthy }
-    environment:
-      DB_URL: jdbc:postgresql://db:5432/postgres
-      AI_URL: http://ai:8000
-    ports: ["8080:8080"]
-
-  ai:
-    image: ghcr.io/rocket-boyzz/ai:develop
-    environment:
-      LLM_MODE: mock
-    ports: ["8000:8000"]
-
-  frontend:
-    image: ghcr.io/rocket-boyzz/frontend:develop
-    ports: ["3000:80"]
-```
-
-이미지 이름·환경변수·포트는 예시입니다. 각 서비스가 만들어지면 실제 값으로 바꿉니다.
+| 예시 | 실제 | 이유 |
+|---|---|---|
+| `ghcr.io/rocket-boyzz/*:develop` 이미지 | infra의 Dockerfile로 소스에서 `build` | 이미지는 ECR에 올라가고 qa가 받을 권한이 없다. 소스 빌드로 ref를 골라 테스트할 수 있다 |
+| ai `LLM_MODE: mock` | 환경변수 없음, `OPENAI_API_KEY`도 넘기지 않음 | ai 서버에 LLM 호출 코드와 mock 스위치가 아직 없다 |
+| `AI_URL: http://ai:8000` | 넣지 않음 | backend에 AI 서버 주소 환경변수가 아직 없다 |
+| frontend `3000:80` | 넣지 않음 | frontend 이미지 빌드 방법이 없다. ROC-73에서 추가 |
 
 ### 외부 서비스는 가짜(mock)로 바꿉니다
 
@@ -294,7 +272,7 @@ services:
 | LLM | 정해진 답을 돌려주는 가짜 | release 전 AI 품질 평가 (NFR-004, NFR-005) |
 | 네이버 API | 저장해 둔 응답을 돌려주는 가짜 | 연동 확인할 때만 |
 
-ai 서버에 가짜로 바꾸는 설정 스위치(예: `LLM_MODE=mock`)가 필요합니다.
+ai 서버에 가짜로 바꾸는 설정 스위치(예: `LLM_MODE=mock`)가 필요합니다. 네이버 API는 호출 주체가 backend로 바뀌었으므로(ADR-025, 2026-10-30) 스위치도 backend에 필요합니다. 두 서버 모두 외부 호출 코드가 아직 없어 스위치가 없습니다(2026-10-30 확인). 그때까지는 API 키를 넣지 않아 실제 호출을 막습니다(`test-env.md`).
 
 ### 다른 방식과 비교
 
@@ -313,7 +291,7 @@ ai 서버에 가짜로 바꾸는 설정 스위치(예: `LLM_MODE=mock`)가 필�
 | 담당 | 할 일 |
 |---|---|
 | backend, ai, frontend 개발자 | `Dockerfile` 작성 |
-| 각 개발 레포 CI | develop 병합 시 이미지를 빌드해 GHCR에 업로드 (태그: `develop`, `develop-<커밋 SHA>`) |
+| infra | Dockerfile(`docker/`)과 dev 배포용 ECR 이미지(ROC-140). qa는 이 Dockerfile로 직접 빌드하므로 개발 레포 CI가 이미지를 올릴 필요는 없다 |
 | backend, ai 개발자 | 헬스체크 주소 (예: `/health`) |
 | ai 개발자 | LLM·네이버 API를 가짜로 바꾸는 설정 스위치 |
 | infra 담당 + QA | `docker-compose.test.yml` 작성 |
@@ -367,10 +345,10 @@ test-cases/*.feature  어떻게 확인할지 (Gherkin)
 - [ ] 레포별 빌드 도구 확정 (Gradle/Maven, npm/pnpm, pip/uv/poetry) 후 CLAUDE.md·PR 템플릿의 예시 명령 수정
 
 ### 테스트 환경
-- [ ] 각 서비스 `Dockerfile`과 develop 병합 시 GHCR 이미지 업로드
-- [ ] backend·ai 헬스체크 주소
-- [ ] ai 서버의 LLM·네이버 API 가짜 모드 스위치
-- [ ] `docker-compose.test.yml` 작성 (infra 담당 + QA, `qa` 레포에 둠)
+- [x] 각 서비스 `Dockerfile`: infra 레포에 있다(ROC-140). GHCR 업로드 대신 qa가 소스에서 빌드하기로 했다(ROC-72, `test-env.md`)
+- [x] backend·ai 헬스체크 주소: backend `/actuator/health`, ai `/health`
+- [ ] ai·backend의 LLM·네이버 API 가짜 모드 스위치 (두 서버에 외부 호출 코드가 아직 없어 스위치도 없음, 2026-10-30 확인)
+- [x] `docker-compose.test.yml` 작성 (`qa` 레포, ROC-72). Actions 첫 실행으로 확인 전
 - [ ] `qa` 테스트 실행 방식 단계 (수동 → 정기 → 병합 시 자동)
 
 ### Jira
