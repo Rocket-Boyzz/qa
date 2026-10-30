@@ -89,16 +89,10 @@ jobs:
         run: scripts/test-env.sh up
 
       - name: API tests (smoke + event.feature)
-        run: |
-          set -a
-          . ./.env.test
-          set +a
-          python -m pytest api-tests
+        run: python -m pytest api-tests
 
       - name: Service logs on failure
         if: failure()
         run: |
-          if [ -f .env.test ]; then
-            docker compose -f docker-compose.test.yml --env-file .env.test ps -a
-            docker compose -f docker-compose.test.yml --env-file .env.test logs --no-color --tail 200
-          fi
+          docker compose -f docker-compose.test.yml ps -a
+          docker compose -f docker-compose.test.yml logs --no-color --tail 200

@@ -17,14 +17,13 @@ pytest로 서비스 경계를 넘는 API 동작을 검증합니다. 단일 서�
 ```bash
 scripts/test-env.sh up
 python3 -m venv .venv && .venv/bin/pip install -r api-tests/requirements.txt   # 처음 한 번
-set -a; . ./.env.test; set +a
 .venv/bin/python -m pytest api-tests
 ```
 
 | 환경변수 | 내용 | 기본값 |
 |---|---|---|
-| `JWT_SECRET` | 가입용 토큰 서명 키(backend와 같은 값). `.env.test` | 필수 |
-| `OPERATOR_PASSWORD` | 시드 운영자 비밀번호. `.env.test` | 운영자 로그인 테스트에 필요 |
+| `JWT_SECRET` | 가입용 토큰 서명 키(backend와 같은 값) | 테스트 환경 더미 기본값(`support.py`) |
+| `OPERATOR_PASSWORD` | 시드 운영자 비밀번호 | 테스트 환경 더미 기본값 |
 | `BACKEND_URL`, `AI_URL` | 대상 서버 주소 | `http://localhost:8080`, `http://localhost:8000` |
 | `PGHOST` `PGPORT` `PGDATABASE` `PGUSER` `PGPASSWORD` | DB 접속 정보(이벤트·주문 저장 결과 조회). `.env.test` | 이벤트 테스트에 필요 |
 

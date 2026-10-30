@@ -1,5 +1,7 @@
 # QA 테스트 환경: postgres + ai + backend를 develop 소스로 빌드해 띄운다(ROC-72). 방법·결정 이유는 docs/test-env.md.
-# 직접 실행하지 말고 scripts/test-env.sh로 띄운다(.env.test를 만들고, 띄우고, 테스트 데이터까지 넣는다).
+# scripts/test-env.sh로 띄운다(빌드·기동 뒤 테스트 데이터까지 넣는다).
+# DB 비밀번호·JWT 서명 키는 이 임시 환경 전용 더미 값이다(기본값). 127.0.0.1에만 열리고 down -v로 데이터까지 지워진다.
+# api-tests/support.py의 기본값과 같다. 바꾸려면 같은 이름의 환경변수를 지정한다.
 #
 # Dockerfile은 infra 저장소의 것을 그대로 쓴다(dev 배포와 같은 이미지). 소스 폴더는 SRC_DIR 아래의 backend·ai·infra다.
 #   로컬: qa 옆 폴더(기본값 ..)   Actions: 워크플로가 .src/ 아래로 받는다
@@ -12,7 +14,7 @@ services:
     environment:
       POSTGRES_DB: naeil
       POSTGRES_USER: naeil
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD가 .env.test에 없습니다}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-qa-test-only-db-pw}
     ports:
       # pytest가 이벤트 저장 결과를 직접 조회한다. 이 PC(runner)에만 연다.
       - "127.0.0.1:${DB_PORT:-5432}:5432"
@@ -47,8 +49,8 @@ services:
     environment:
       DB_URL: jdbc:postgresql://db:5432/naeil
       DB_USERNAME: naeil
-      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD가 .env.test에 없습니다}
-      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET이 .env.test에 없습니다}
+      DB_PASSWORD: ${DB_PASSWORD:-qa-test-only-db-pw}
+      JWT_SECRET: ${JWT_SECRET:-qa-test-only-jwt-secret-0123456789abcdef}
       # 소셜 로그인 키(KAKAO_*·NAVER_*·GOOGLE_*)와 OAUTH_ALLOWED_REDIRECT_URIS는 넣지 않는다. 비우면 제공자 호출이 일어나지 않고
       # 소셜 로그인은 400 UNSUPPORTED_PROVIDER다. 소비자 토큰은 가입용 토큰을 직접 서명해 얻는다(docs/test-env.md).
       # backend의 AI 서버 주소 환경변수·네이버 트렌드 API 키는 backend 코드에 아직 없다. 생기면 여기에 추가한다.

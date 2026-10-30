@@ -1,11 +1,10 @@
 """띄운 테스트 환경이 살아 있고 테스트 데이터가 들어갔는지 확인한다(ROC-72, docs/test-env.md)."""
-import os
 import random
 import uuid
 
 import requests
 
-from support import AI_URL, BACKEND_URL, api
+from support import AI_URL, BACKEND_URL, OPERATOR_PASSWORD, api
 
 SEED_PRODUCT_A = "QA 샘플 상품 A"
 SEED_PRODUCT_A_PRICE = 3000
@@ -51,7 +50,7 @@ def test_company_can_sign_up():
 
 
 def test_seeded_operator_can_log_in():
-    body = {"loginId": "qa_operator", "password": os.environ["OPERATOR_PASSWORD"]}
+    body = {"loginId": "qa_operator", "password": OPERATOR_PASSWORD}
     response = api("POST", "/operators/login", json=body)
     assert response.status_code == 200
     assert response.json()["accessToken"]

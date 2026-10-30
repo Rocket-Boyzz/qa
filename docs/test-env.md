@@ -29,15 +29,17 @@ ECR이 필요해지면(빌드 시간이 문제될 때) infra 담당에게 qa용 
 
 ## 띄우기와 내리기
 
-필요한 것: Docker(compose v2.18 이상), `openssl`, `python3`. `backend`, `ai`, `infra` 레포를 이 레포 **옆 폴더**에 두고 develop을 최신으로 받아 둡니다(`../backend`, `../ai`, `../infra`). 다른 위치면 `SRC_DIR=/경로`를 지정합니다.
+필요한 것: Docker(compose v2.18 이상), `python3`. `backend`, `ai`, `infra` 레포를 이 레포 **옆 폴더**에 두고 develop을 최신으로 받아 둡니다(`../backend`, `../ai`, `../infra`). 다른 위치면 `SRC_DIR=/경로`를 지정합니다. 옆 폴더의 작업 중인 브랜치를 건드리고 싶지 않으면 `git archive origin/develop | tar -x -C <폴더>`로 내보낸 사본을 `SRC_DIR`로 쓸 수 있습니다.
 
 ```bash
 scripts/test-env.sh up      # 빌드 → 기동 → 헬스체크 통과 대기 → 테스트 데이터 적재
 scripts/test-env.sh down    # 컨테이너와 DB 데이터까지 삭제
 ```
 
-- 처음 `up`하면 `.env.test`를 만든다(DB 비밀번호·JWT 서명 키·시드 운영자 비밀번호를 무작위로 생성, 커밋하지 않음). 지우고 다시 `up`하면 새 값이 만들어지니 `down`을 먼저 한다.
-- 5432 포트가 이미 쓰이면 `DB_PORT=5433 scripts/test-env.sh up`처럼 지정한다(처음 만들 때만 적용).
+- DB 비밀번호·JWT 서명 키·시드 운영자 비밀번호는 이 임시 환경 전용 **더미 기본값**이다(`docker-compose.test.yml`, `scripts/test-env.sh`, `api-tests/support.py`에 같은 값). 127.0.0.1에만 열리고 `down`으로 데이터까지 지워진다. 바꾸려면 `DB_PASSWORD`·`JWT_SECRET`·`OPERATOR_PASSWORD` 환경변수를 `up`과 pytest 양쪽에 지정한다.
+- 5432 포트가 이미 쓰이면 `DB_PORT=5433 scripts/test-env.sh up`으로 띄우고, pytest에도 `PGPORT=5433`을 지정한다.
+- 최신 compose(bake 빌더)는 Dockerfile이 빌드 컨텍스트 밖(infra)에 있으면 "additional privileges requested"로 빌드를 막는다. 스크립트가 `BUILDX_BAKE_ENTITLEMENTS_FS=0`을 지정해 허용한다(`docker compose`를 직접 실행하면 같은 환경변수를 지정한다).
+- 메모리가 작으면(4GB 확인) `docker compose -f docker-compose.test.yml build ai`, `build backend`를 하나씩 먼저 실행한 뒤 `up`한다.
 - `up`은 여러 번 실행해도 같다. 시드는 `on conflict do nothing`이다.
 
 헬스체크(`up`이 이미 기다려 주고, 직접 볼 때):
@@ -52,7 +54,6 @@ scripts/test-env.sh down    # 컨테이너와 DB 데이터까지 삭제
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r api-tests/requirements.txt   # 처음 한 번
-set -a; . ./.env.test; set +a                                                  # 서명 키·DB 접속 정보
 .venv/bin/python -m pytest api-tests
 ```
 
@@ -63,7 +64,7 @@ set -a; . ./.env.test; set +a                                                  #
 | 데이터 | 넣는 방법 | 내용 |
 |---|---|---|
 | 진열 중 기존 상품 | `test-data/seed.sql` | `QA 샘플 상품 A`(3,000원), `QA 샘플 상품 B`(4,500원). 둘 다 `productType = existing`, `status = listed`. 카테고리 `QA 식품 > QA 카테고리 > QA 세부 카테고리`(id 9001~9003) |
-| 운영자 | `test-data/seed.sql` | 로그인 아이디 `qa_operator`, 비밀번호는 `.env.test`의 `OPERATOR_PASSWORD`. 운영자는 가입 API가 없어 SQL로 넣고, 비밀번호 해시는 `scripts/spring_scrypt.py`가 만든다(backend와 같은 scrypt 형식) |
+| 운영자 | `test-data/seed.sql` | 로그인 아이디 `qa_operator`, 비밀번호는 `OPERATOR_PASSWORD`(더미 기본값 `api-tests/support.py`). 운영자는 가입 API가 없어 SQL로 넣고, 비밀번호 해시는 `scripts/spring_scrypt.py`가 만든다(backend와 같은 scrypt 형식) |
 | 소비자 | 테스트가 만든다(`api-tests/support.py`의 `signup_consumer`) | 연령대·성별만 가진 계정. 아래 설명 |
 | 기업 | 테스트가 가입 API로 만든다(`POST /api/v1/companies`) | 가짜 사업자번호(숫자 10자리)와 무작위 아이디. `test_smoke.py::test_company_can_sign_up` 참고 |
 
@@ -73,7 +74,7 @@ set -a; . ./.env.test; set +a                                                  #
 
 소비자 로그인은 카카오·네이버·구글 소셜 로그인뿐이라 외부 제공자 없이는 토큰이 없습니다. backend 코드(`JwtTokenService`, `ConsumerController`)를 보면 가입 완료 API `PUT /api/v1/consumers/me/profile`이 **가입용 토큰**(`signupToken`)을 Authorization으로 받습니다. 가입용 토큰은 `JWT_SECRET`으로 서명한 HS256 JWT이므로 테스트가 직접 서명합니다.
 
-1. 헤더 `{"alg":"HS256","typ":"JWT"}`, 클레임 `{"typ":"signup","provider":"kakao","providerUid":"qa-<uuid>","iat":…,"exp":…}`를 `.env.test`의 `JWT_SECRET`으로 서명한다.
+1. 헤더 `{"alg":"HS256","typ":"JWT"}`, 클레임 `{"typ":"signup","provider":"kakao","providerUid":"qa-<uuid>","iat":…,"exp":…}`를 `JWT_SECRET`(더미 기본값 `docker-compose.test.yml`)으로 서명한다.
 2. `PUT /api/v1/consumers/me/profile`에 `Authorization: Bearer <가입용 토큰>`과 `{nickname, ageGroup, gender}`를 보낸다.
 3. 응답의 `accessToken`과 `id`를 쓴다. 실제 가입 경로를 지나므로 `consumer`·`consumerIdentity` 행이 정상으로 생기고, 이벤트·주문 API가 프로필의 연령대·성별을 읽는다.
 
@@ -100,7 +101,7 @@ backend가 AI 서버를 부르는 코드와 주소 환경변수도 아직 없습
 |---|---|---|
 | `APP_REPOS_TOKEN` | 비공개 레포 `backend`, `ai`, `infra`를 checkout | fine-grained 토큰. Repository access는 위 세 레포, 권한은 Contents **Read-only**. 등록 위치 `Rocket-Boyzz/qa` Settings > Secrets and variables > Actions. 값이 없으면 워크플로가 첫 단계에서 이유를 알리고 멈춘다 |
 
-다른 Secret은 필요 없습니다. DB 비밀번호·JWT 서명 키·운영자 비밀번호는 실행마다 무작위로 만들고, AWS 자격은 ECR을 쓰지 않아 필요 없으며, `OPENAI_API_KEY`는 일부러 넣지 않습니다. E2E(ROC-73)에서 frontend를 받게 되면 토큰 권한에 `frontend`를 추가합니다.
+다른 Secret은 필요 없습니다. DB 비밀번호·JWT 서명 키·운영자 비밀번호는 임시 환경 전용 더미 기본값을 쓰고, AWS 자격은 ECR을 쓰지 않아 필요 없으며, `OPENAI_API_KEY`는 일부러 넣지 않습니다. E2E(ROC-73)에서 frontend를 받게 되면 토큰 권한에 `frontend`를 추가합니다.
 
 ## 확인한 것과 확인하지 못한 것
 
@@ -108,9 +109,11 @@ backend가 AI 서버를 부르는 코드와 주소 환경변수도 아직 없습
 |---|---|
 | 서명한 가입용 토큰의 형식 | 확인함. PyJWT로 헤더·클레임·서명을 독립 검증했고, 클레임은 backend `JwtTokenService`와 대조 |
 | 시드 운영자의 비밀번호 해시 | 확인함. 같은 방식으로 만든 해시를 backend와 같은 라이브러리(spring-security-crypto 7.1.2, `defaultsForSpringSecurity_v5_8`)로 검증 |
-| `docker-compose.test.yml`, `scripts/test-env.sh`, 워크플로 | **실행하지 못함.** 작성한 PC에 Docker가 없다. YAML·셸 문법만 확인. Dockerfile이 빌드 컨텍스트 밖(infra)에 있는 구성(`dockerfile: ../infra/…`)과 `--wait` 동작은 첫 Actions 실행에서 확인한다 |
-| `test-data/seed.sql` | **실행하지 못함.** backend V1~V4 마이그레이션의 제약(NOT NULL, CHECK, FK)과 눈으로 대조만 했다 |
-| `api-tests/test_smoke.py`, `test_event.py` | 수집만 확인(smoke 6개, 이벤트 시나리오 11개). 서비스가 없어 실제 backend에는 실행하지 못함. 이벤트 시나리오는 가짜 backend·sqlite로 연결 코드를 실행해 확인(PR 본문) |
+| `docker-compose.test.yml`, `scripts/test-env.sh up` | **로컬에서 실제로 실행함**(OrbStack, Docker 29.8.2, Compose v5.5.0, 메모리 약 4GB, backend·ai·infra는 `origin/develop`을 내보낸 사본). 빌드·기동·헬스체크 통과, 시드 적재, `up` 재실행(시드 멱등) 확인. 빌드는 `BUILDX_BAKE_ENTITLEMENTS_FS=0`이 있어야 한다(위) |
+| `test-data/seed.sql` | 실제 PostgreSQL 17(backend Flyway V1~V4 적용 뒤)에 적재 확인. 상품 2개·운영자 1개·카테고리 3개, 재실행해도 같다 |
+| `api-tests/test_smoke.py` | 6개 모두 통과(서비스 응답, 시드 상품, 소비자 가입, 기업 가입, 운영자 로그인) |
+| GitHub Actions 워크플로 | **실행하지 못함.** Secret `APP_REPOS_TOKEN`이 없다. 로컬 실행과 같은 `scripts/test-env.sh up`·pytest를 쓰므로 로컬 결과와 같으리라 보지만(추정) 실제 runner에서는 확인하지 못했다 |
+| `api-tests/test_event.py` | (실행 결과는 아래에서 갱신) |
 
 ## 후속
 
