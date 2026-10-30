@@ -13,6 +13,14 @@ import requests
 # 테스트 환경 전용 더미 값. docker-compose.test.yml·scripts/test-env.sh의 기본값과 같다(127.0.0.1에만 열리는 임시 환경).
 JWT_SECRET = os.environ.get("JWT_SECRET", "qa-test-only-jwt-secret-0123456789abcdef")
 OPERATOR_PASSWORD = os.environ.get("OPERATOR_PASSWORD", "qa-test-only-operator-pw")
+# DB 접속 정보. 이벤트·주문 저장 결과를 직접 조회한다. 환경변수 이름은 libpq 표준(PGHOST 등)이다.
+DB_CONNECT = {
+    "host": os.environ.get("PGHOST", "127.0.0.1"),
+    "port": os.environ.get("PGPORT", "5432"),
+    "dbname": os.environ.get("PGDATABASE", "naeil"),
+    "user": os.environ.get("PGUSER", "naeil"),
+    "password": os.environ.get("PGPASSWORD", "qa-test-only-db-pw"),
+}
 BACKEND_URL = os.environ.get("BACKEND_URL", "http://localhost:8080")
 AI_URL = os.environ.get("AI_URL", "http://localhost:8000")
 API = f"{BACKEND_URL}/api/v1"

@@ -1,7 +1,7 @@
 import psycopg
 import pytest
 
-from support import signup_consumer
+from support import DB_CONNECT, signup_consumer
 
 # backend 미구현 때문에 실패하는 것으로 확인된 시나리오(이름 → 이유). 실패를 xfail로 두어 CI는 통과시키되 보고서에 남긴다.
 # strict라서 backend가 구현해 통과하면(XPASS) 실패로 알려 준다. 그때 이 목록에서 지운다.
@@ -33,6 +33,6 @@ def consumer() -> dict:
 
 @pytest.fixture(scope="session")
 def db():
-    """이벤트·주문 저장 결과를 직접 조회하는 DB 연결. PG* 환경변수(.env.test)로 접속하고 읽기만 한다."""
-    with psycopg.connect(autocommit=True) as connection:
+    """이벤트·주문 저장 결과를 직접 조회하는 DB 연결(접속 정보는 support.DB_CONNECT). 읽기만 한다."""
+    with psycopg.connect(**DB_CONNECT, autocommit=True) as connection:
         yield connection
