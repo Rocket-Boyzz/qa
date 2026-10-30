@@ -23,13 +23,16 @@ qa/
 ├── e2e/             # 사용자 흐름 E2E 테스트 (Playwright)
 ├── postman/         # 탐색·수동 API 테스트용 Postman 컬렉션
 ├── performance/     # 부하 테스트 (JMeter)
-└── test-data/       # 테스트 데이터·시나리오 fixture
+├── test-data/       # 테스트 데이터·시나리오 fixture (seed.sql)
+├── scripts/         # 테스트 환경 띄우기·내리기
+└── docker-compose.test.yml   # QA 테스트 환경(postgres·ai·backend)
 ```
 
 ## 문서
 
 - [프로젝트 파악 메모](docs/project-context.md): 받은 설계 문서 10개를 QA 관점으로 정리
 - [테스트 계획](docs/test-plan.md): 레포별 책임, 브랜치 단계별 검증, 팀 합의 안건
+- [테스트 환경](docs/test-env.md): `scripts/test-env.sh up`으로 서비스를 띄우고 테스트 데이터를 넣는 방법
 - [RTM](docs/rtm.csv): 요구사항과 테스트 케이스 연결
 - [테스트 케이스 작성 규칙](test-cases/README.md)
 

@@ -5,6 +5,7 @@
 | `project-context.md` | 설계 문서 10개를 QA 관점으로 정리한 프로젝트 파악 메모 | 작성 |
 | `rtm.csv` | 요구사항 추적 매트릭스. 요구사항 1행에 연결된 TC ID를 `;`로 구분 | 초안 (Must) |
 | `test-plan.md` | 레포별 테스트 책임, 테스트 요구사항 전달 방식, CI·리뷰, 브랜치 단계별 검증 | 초안 |
+| `test-env.md` | 테스트 환경(`docker-compose.test.yml`) 띄우기·내리기, 테스트 데이터, 외부 호출 차단, Actions·Secret | 작성 (Actions 첫 실행 전) |
 | `requirement-review.md` | 요구사항 충돌·누락·검증 불가 항목 | 예정 |
 | `release-report.md` | 릴리즈 전 테스트 결과·결함·잔여 위험 | 예정 |
 

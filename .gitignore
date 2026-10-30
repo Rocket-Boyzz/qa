@@ -23,3 +23,6 @@ performance/**/report/
 
 # OS
 .DS_Store
+
+# 테스트 환경 소스 체크아웃 위치(Actions). docs/test-env.md
+.src/
