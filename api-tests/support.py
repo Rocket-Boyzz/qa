@@ -6,6 +6,7 @@ import json
 import os
 import time
 import uuid
+from datetime import datetime, timezone
 
 import requests
 
@@ -54,3 +55,36 @@ def signup_consumer(age_group: str = "20대", gender: str = "여") -> dict:
     response = api("PUT", "/consumers/me/profile", token=sign_signup_token(), json=body)
     assert response.status_code == 200, response.text
     return response.json()
+
+
+def now_utc() -> datetime:
+    """초 단위로 자른 현재 UTC 시각. 이벤트 발생 시각을 DB 값과 정확히 비교하려고 마이크로초를 버린다."""
+    return datetime.now(timezone.utc).replace(microsecond=0)
+
+
+def iso_utc(moment: datetime) -> str:
+    return moment.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def new_event(event_type: str, product_id: str, presented_price: int, occurred_at: datetime | None = None,
+              event_id: str | None = None, **extra) -> dict:
+    """POST /events 본문의 이벤트 하나. 이벤트 ID는 브라우저가 만든다(ADR-015). extra는 그대로 덧붙인다(클라이언트가 보낸 속성 테스트용)."""
+    return {
+        "id": event_id or str(uuid.uuid4()),
+        "eventType": event_type,
+        "productId": product_id,
+        "presentedPrice": presented_price,
+        "occurredAt": iso_utc(occurred_at or now_utc()),
+        **extra,
+    }
+
+
+def post_events(token: str, events: list[dict]) -> requests.Response:
+    return api("POST", "/events", token=token, json={"events": events})
+
+
+def place_order(token: str, product_id: str, quantity: int, idempotency_key: str | None = None) -> requests.Response:
+    """바로 구매(purchasePath=direct) 가상 주문 하나. Idempotency-Key는 backend가 아직 읽지 않지만(ROC-126) 명세대로 항상 보낸다."""
+    body = {"purchasePath": "direct", "items": [{"productId": product_id, "quantity": quantity}], "payLabel": "가상 카드"}
+    headers = {"Idempotency-Key": idempotency_key or f"qa-{uuid.uuid4()}"}
+    return api("POST", "/virtual-orders", token=token, json=body, headers=headers)
