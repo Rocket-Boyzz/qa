@@ -46,7 +46,7 @@ scripts/test-env.sh down    # 컨테이너와 DB 데이터까지 삭제
 |---|---|---|
 | backend | `curl -s localhost:8080/actuator/health` | `{"status":"UP"}` |
 | ai | `curl -s localhost:8000/health` | `{"status":"ok"}` |
-| 한 번에 | 아래 테스트 실행 | `test_smoke.py` 6개 통과 |
+| 한 번에 | 아래 테스트 실행 | `test_smoke.py` 6개 통과(`test_event.py`도 함께 실행됨) |
 
 테스트 실행(로컬):
 
@@ -56,7 +56,7 @@ set -a; . ./.env.test; set +a                                                  #
 .venv/bin/python -m pytest api-tests
 ```
 
-`api-tests/test_smoke.py`가 서비스 응답, 시드 상품, 소비자·기업·운영자 계정 얻기를 확인합니다.
+`api-tests/test_smoke.py`가 서비스 응답, 시드 상품, 소비자·기업·운영자 계정 얻기를 확인하고, `api-tests/test_event.py`가 `test-cases/event.feature`의 `@API` 시나리오를 실행합니다([`api-tests/README.md`](../api-tests/README.md)).
 
 ## 테스트 데이터
 
@@ -110,7 +110,7 @@ backend가 AI 서버를 부르는 코드와 주소 환경변수도 아직 없습
 | 시드 운영자의 비밀번호 해시 | 확인함. 같은 방식으로 만든 해시를 backend와 같은 라이브러리(spring-security-crypto 7.1.2, `defaultsForSpringSecurity_v5_8`)로 검증 |
 | `docker-compose.test.yml`, `scripts/test-env.sh`, 워크플로 | **실행하지 못함.** 작성한 PC에 Docker가 없다. YAML·셸 문법만 확인. Dockerfile이 빌드 컨텍스트 밖(infra)에 있는 구성(`dockerfile: ../infra/…`)과 `--wait` 동작은 첫 Actions 실행에서 확인한다 |
 | `test-data/seed.sql` | **실행하지 못함.** backend V1~V4 마이그레이션의 제약(NOT NULL, CHECK, FK)과 눈으로 대조만 했다 |
-| `api-tests/test_smoke.py` | 수집만 확인(6개). 서비스가 없어 실행하지 못함 |
+| `api-tests/test_smoke.py`, `test_event.py` | 수집만 확인(smoke 6개, 이벤트 시나리오 11개). 서비스가 없어 실제 backend에는 실행하지 못함. 이벤트 시나리오는 가짜 backend·sqlite로 연결 코드를 실행해 확인(PR 본문) |
 
 ## 후속
 

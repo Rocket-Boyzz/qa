@@ -26,9 +26,22 @@ set -a; . ./.env.test; set +a
 | `JWT_SECRET` | 가입용 토큰 서명 키(backend와 같은 값). `.env.test` | 필수 |
 | `OPERATOR_PASSWORD` | 시드 운영자 비밀번호. `.env.test` | 운영자 로그인 테스트에 필요 |
 | `BACKEND_URL`, `AI_URL` | 대상 서버 주소 | `http://localhost:8080`, `http://localhost:8000` |
+| `PGHOST` `PGPORT` `PGDATABASE` `PGUSER` `PGPASSWORD` | DB 접속 정보(이벤트·주문 저장 결과 조회). `.env.test` | 이벤트 테스트에 필요 |
 
 | 파일 | 내용 |
 |---|---|
 | `test_smoke.py` | 환경이 살아 있는지: 서비스 응답, 시드 상품, 소비자·기업·운영자 계정 얻기 |
-| `support.py` | 공용 함수: backend 호출, 가입용 토큰 서명, 소비자 가입 |
-| `conftest.py` | 공용 fixture: 20대 여성 소비자 |
+| `test_event.py` | `test-cases/event.feature`의 `@API` 시나리오(TC-EVT-001·003) 연결 코드 |
+| `support.py` | 공용 함수: backend 호출, 가입용 토큰 서명, 소비자 가입, 이벤트·주문 요청 |
+| `conftest.py` | 공용 fixture(소비자, DB 연결)와 `@API` 시나리오 선택·알려진 backend 미구현 표시 |
+
+## `.feature` 시나리오 실행 방식
+
+qa의 `@API` 시나리오는 **pytest-bdd로 `test-cases/*.feature` 원본을 그대로 읽어** 실행합니다(복사하지 않음, `@todo` 없음).
+
+- 이유: ADR-024는 `.feature`의 문장 하나를 계층별 실행기가 실행하도록 정했고, ai 레포가 이미 pytest-bdd를 씁니다([`bdd-test/python.md`](../.claude/skills/bdd-test/python.md)). `api-tests/`는 pytest라서 같은 도구를 씁니다. 문장과 검증 코드를 따로 두면 어긋나므로 시나리오를 pytest 함수로 번역하지 않았습니다.
+- 파일 하나가 한 `.feature`를 `scenarios("../test-cases/<영역>.feature")`로 묶고, 시나리오의 **문장 그대로** 연결 코드를 둡니다. 문장을 바꿔야 하면 원본(`test-cases/`)을 먼저 고칩니다.
+- `@API` 태그가 없는 시나리오는 건너뜁니다(`conftest.py`). 원본 한 파일에 `@BE`·`@FE` 시나리오가 섞여 있어도 안전합니다.
+- 이벤트 저장 결과는 backend에 조회 API가 없어 DB(`behaviorEvent`, `virtualOrder`)를 직접 조회합니다. 소비자는 테스트마다 새로 가입시키고 소비자 ID로 조회하므로 다른 테스트의 이벤트와 섞이지 않습니다.
+- backend가 아직 구현하지 않아 실패하는 시나리오는 `conftest.py`의 `KNOWN_BACKEND_GAPS`에 이유와 함께 적어 `xfail(strict)`로 둡니다. 구현되면 XPASS로 실패해 목록에서 지우라고 알려 줍니다. 현재 항목: 같은 `Idempotency-Key`로 주문 재요청(TC-EVT-003, backend ROC-126).
+- 의존성: `pytest-bdd`와 pytest 9.2 미만 제한은 [`bdd-test/python.md`](../.claude/skills/bdd-test/python.md)를 따릅니다.
