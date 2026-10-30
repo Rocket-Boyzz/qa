@@ -23,7 +23,7 @@ insert into product (id, "productType", "categoryId", name, price, "unitLabel", 
   ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'existing', 9003, 'QA 샘플 상품 B', 4500, '1개', 'QA 테스트용 기존 상품 B', 'b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2', 'listed')
 on conflict (id) do nothing;
 
--- 운영자 계정(가입 API가 없어 SQL로 넣는다). 로그인 아이디 qa_operator, 비밀번호는 .env.test의 OPERATOR_PASSWORD.
+-- 운영자 계정(가입 API가 없어 SQL로 넣는다). 로그인 아이디 qa_operator, 비밀번호는 OPERATOR_PASSWORD(테스트 환경 전용 더미 기본값, docs/test-env.md).
 insert into operator (id, "loginId", "passwordHash") values
   ('0a0a0a0a-0a0a-40a0-80a0-0a0a0a0a0a0a', 'qa_operator', :'operator_hash')
 on conflict ("loginId") do nothing;
