@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import os
+import random
 import time
 import uuid
 from datetime import datetime, timezone
@@ -99,3 +100,85 @@ def place_order(token: str, product_id: str, quantity: int, idempotency_key: str
     body = {"purchasePath": "direct", "items": [{"productId": product_id, "quantity": quantity}], "payLabel": "가상 카드"}
     headers = {"Idempotency-Key": idempotency_key or f"qa-{uuid.uuid4()}"}
     return api("POST", "/virtual-orders", token=token, json=body, headers=headers)
+
+
+# ---- 기업·상품 등록(진열) ----
+
+# 1x1 PNG. backend는 확장자·Content-Type이 아니라 파일 앞·끝 바이트로 형식을 판정하므로 진짜 PNG여야 한다.
+TINY_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+)
+SEED_LEAF_CATEGORY_ID = 9003  # test-data/seed.sql의 세부 카테고리. 수정본은 세부 카테고리만 받는다.
+
+
+def fake_biz_reg_no() -> str:
+    """검증 숫자까지 맞는 가짜 사업자등록번호(숫자 10자리). backend가 마지막 자리를 검사한다(ROC-108). 실제 사업자번호가 아니다."""
+    digits = [random.randrange(10) for _ in range(9)]
+    total = sum(d * w for d, w in zip(digits, (1, 3, 7, 1, 3, 7, 1, 3, 5))) + digits[8] * 5 // 10
+    return "".join(map(str, digits)) + str((10 - total % 10) % 10)
+
+
+def signup_company() -> dict:
+    """새 기업을 가입시키고 {accessToken, company}를 돌려준다. 사업자번호는 가짜 숫자 10자리, 아이디는 무작위다."""
+    password = uuid.uuid4().hex
+    body = {
+        "name": "QA 테스트 기업",
+        "bizRegNo": fake_biz_reg_no(),
+        "loginId": f"qa_{uuid.uuid4().hex[:8]}",
+        "password": password,
+        "passwordConfirm": password,
+    }
+    response = api("POST", "/companies", json=body)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def operator_token() -> str:
+    """시드 운영자(qa_operator)로 로그인해 accessToken을 돌려준다."""
+    response = api("POST", "/operators/login", json={"loginId": "qa_operator", "password": OPERATOR_PASSWORD})
+    assert response.status_code == 200, response.text
+    return response.json()["accessToken"]
+
+
+def create_draft(company_token: str) -> dict:
+    """상품 등록 건 하나를 만들고 대표 이미지 업로드, 수정본 저장까지 끝낸다. 진열 요청 직전 상태이며 {id, name}을 돌려준다."""
+    created = api("POST", "/product-drafts", token=company_token, json={"entryPath": "direct"})
+    assert created.status_code == 201, created.text
+    draft_id = created.json()["id"]
+    image = api("POST", "/product-images", token=company_token, files={"file": ("qa.png", TINY_PNG, "image/png")})
+    assert image.status_code == 201, image.text
+    name = f"QA 등록 상품 {uuid.uuid4().hex[:8]}"
+    revision = {
+        "name": name,
+        "categoryId": SEED_LEAF_CATEGORY_ID,
+        "price": 2900,
+        "unitLabel": "500g",
+        "companyDescription": "산지에서 바로 보내는 사과",
+        "keywords": ["사과"],
+        "mainProductImageId": image.json()["id"],
+    }
+    saved = api("POST", f"/product-drafts/{draft_id}/revisions", token=company_token, json=revision)
+    assert saved.status_code == 201, saved.text
+    return {"id": draft_id, "name": name, "price": revision["price"]}
+
+
+def submit_draft(company_token: str, draft_id: str) -> str:
+    """진열을 요청하고 심사 ID(productReviewId)를 돌려준다. 이 뒤 등록 건 상태는 pending이다."""
+    response = api("POST", f"/product-drafts/{draft_id}/submit", token=company_token,
+                   headers={"Idempotency-Key": f"qa-submit-{uuid.uuid4()}"})
+    assert response.status_code == 201, response.text
+    return response.json()["productReviewId"]
+
+
+def approve_review(review_id: str) -> str:
+    """운영자가 심사를 승인하고 진열된 상품 ID를 돌려준다."""
+    response = api("POST", f"/operator/product-reviews/{review_id}/approve", token=operator_token())
+    assert response.status_code == 200, response.text
+    return response.json()["productId"]
+
+
+def list_new_product(company_token: str) -> dict:
+    """기업이 새 상품을 등록·진열 요청하고 운영자가 승인해 진열 중인 상품 {id, name, price}를 돌려준다."""
+    draft = create_draft(company_token)
+    product_id = approve_review(submit_draft(company_token, draft["id"]))
+    return {"id": product_id, "name": draft["name"], "price": draft["price"]}

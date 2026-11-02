@@ -1,10 +1,9 @@
 """띄운 테스트 환경이 살아 있고 테스트 데이터가 들어갔는지 확인한다(ROC-72, docs/test-env.md)."""
-import random
 import uuid
 
 import requests
 
-from support import AI_URL, BACKEND_URL, OPERATOR_PASSWORD, api
+from support import AI_URL, BACKEND_URL, OPERATOR_PASSWORD, api, fake_biz_reg_no
 
 SEED_PRODUCT_A = "QA 샘플 상품 A"
 SEED_PRODUCT_A_PRICE = 3000
@@ -39,7 +38,7 @@ def test_company_can_sign_up():
     password = uuid.uuid4().hex
     body = {
         "name": "QA 테스트 기업",
-        "bizRegNo": f"{random.randrange(10**10):010d}",  # 실제 사업자번호가 아니다
+        "bizRegNo": fake_biz_reg_no(),
         "loginId": f"qa_{uuid.uuid4().hex[:8]}",
         "password": password,
         "passwordConfirm": password,
