@@ -70,6 +70,6 @@ def consumer() -> dict:
 
 @pytest.fixture(scope="session")
 def db():
-    """이벤트·주문 저장 결과를 직접 조회하는 DB 연결(접속 정보는 support.DB_CONNECT). 읽기만 한다."""
+    """이벤트·주문 저장 결과를 직접 조회하는 DB 연결(접속 정보는 support.DB_CONNECT). 검증은 읽기만 하고, 쓰기는 API로 못 하는 데이터 준비(상품 진열일)에만 쓴다."""
     with psycopg.connect(**DB_CONNECT, autocommit=True) as connection:
         yield connection

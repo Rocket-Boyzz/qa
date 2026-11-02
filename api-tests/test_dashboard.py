@@ -1,12 +1,14 @@
-"""test-cases/dashboard.feature의 @API 시나리오 중 backend에 구현된 것(TC-DASH-003·004·005·006, AC-09)을 실행한다(ROC-74).
+"""test-cases/dashboard.feature의 @API 시나리오 중 backend에 구현된 것(TC-DASH-003·004·005·006, AC-09, TC-DASH-007 KST 경계)을 실행한다(ROC-74).
 
 .feature 원본을 복사하지 않고 그대로 읽는다(ADR-024). backend가 아직 구현하지 않은 시나리오(@todo)는 conftest가 건너뛴다.
 상품 A는 기업 가입 → 등록 건·수정본 → 진열 요청 → 운영자 승인 API로 진열하고, 조회 이벤트는 POST /events, 구매는 POST /virtual-orders로
 만든 뒤 metrics API 응답을 확인한다. 소비자는 연령대·성별만 가진 새 계정이다.
 
-한계: 배경의 "2026-10-26부터 진열 중이다"는 날짜를 맞출 수 없다. 진열일은 승인한 시각이라 실행한 날이 된다. 이 시나리오들의 지표는 운영 기간
-안의 이벤트 개수만 보므로 날짜는 결과에 영향이 없다. 날짜가 결과를 가르는 시나리오(TC-DASH-007·008)는 이 파일에 연결하지 않는다.
+날짜: 배경의 "2026-10-26부터 진열 중이다"는 진열일이 승인한 날이라 API로 맞출 수 없다. 데이터 준비에 한해 DB로 product.listedAt을
+그 날짜 10:00(KST)로 앞당긴다. TC-DASH-007은 2026-11-01 같은 과거 시각 이벤트가 운영 기간(진열일~오늘) 안에 들어와야 하기 때문이다.
+이벤트는 POST /events가 과거 occurredAt을 받으므로 API로 넣고, 검증 대상인 지표·추이는 모두 metrics API 응답으로 확인한다.
 """
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -14,6 +16,9 @@ from pytest_bdd import given, parsers, scenarios, then, when
 from support import api, list_new_product, new_event, place_order, post_events, signup_company, signup_consumer
 
 scenarios("../test-cases/dashboard.feature")
+
+KST = timezone(timedelta(hours=9))
+LISTED_HOUR_KST = 10
 
 
 class World:
@@ -26,10 +31,13 @@ class World:
         self.viewers = []  # "그중 ~명"이 가리키는 고유 조회자(앞 문장이 만든 순서)
         self.buyers = []  # 고유 구매자
         self.purchase_events = 0  # 지금까지 만든 구매 이벤트 수
+        self.timed_views = 0  # "조회 이벤트 N건이 ~에 발생했고"로 만든 조회 수
         self.response = None
+        self.trends = {}  # 추이 단위(day·week) → metrics 응답
 
-    def view(self, consumer, times=1):
-        events = [new_event("product_view", self.product["id"], self.product["price"]) for _ in range(times)]
+    def view(self, consumer, times=1, occurred_at=None):
+        events = [new_event("product_view", self.product["id"], self.product["price"], occurred_at)
+                  for _ in range(times)]
         assert post_events(consumer["accessToken"], events).status_code == 202
 
     def purchase(self, consumer):
@@ -54,9 +62,12 @@ class World:
 # ---- Given ----
 
 @given(parsers.parse("기업 {company}의 상품 {product}가 {date}부터 진열 중이다"), target_fixture="world")
-def listed_product(company, product, date):
+def listed_product(db, company, product, date):
     token = signup_company()["accessToken"]
-    return World(token, list_new_product(token))
+    world = World(token, list_new_product(token))
+    listed_at = datetime.fromisoformat(date).replace(hour=LISTED_HOUR_KST, tzinfo=KST)
+    db.execute('update product set "listedAt" = %s where id = %s', (listed_at, world.product["id"]))
+    return world
 
 
 @given(parsers.parse("상품 {product}에 다음 이벤트가 저장돼 있고"))
@@ -74,6 +85,14 @@ def events_stored(world, datatable):
 def unique_viewers(world, count):
     for _ in range(count):
         world.new_viewer()
+
+
+@given(parsers.parse("상품 {product}의 조회 이벤트 {count:d}건이 {occurred_at}에 발생했고"))
+def views_occurred_at(world, count, occurred_at):
+    moment = datetime.fromisoformat(occurred_at.replace("Z", "+00:00"))
+    for _ in range(count):  # 소비자는 조회마다 새로 가입시킨다
+        world.view(signup_consumer("20대", "여"), occurred_at=moment)
+    world.timed_views += count
 
 
 @given(parsers.parse("그중 {count:d}명이 가상 구매를 했고"))
@@ -116,11 +135,29 @@ def read_dashboard(world):
     world.response = api("GET", f"/company/products/{world.product['id']}/metrics", token=world.company_token)
 
 
+@when(parsers.parse("기업 {company}가 상품 {product}의 일별·주별 추이를 조회하면"))
+def read_daily_and_weekly_trend(world):
+    for unit in ("day", "week"):
+        response = api("GET", f"/company/products/{world.product['id']}/metrics", token=world.company_token,
+                       params={"unit": unit})
+        assert response.status_code == 200, response.text
+        world.trends[unit] = response.json()["trend"]
+
+
 # ---- Then ----
 
 @then(parsers.parse("조회 수는 {views:d}이고 고유 조회자 수는 {unique:d}이다"))
 def view_counts(world, views, unique):
     assert (world.core("views"), world.core("uniqueViewers")) == (views, unique)
+
+
+@then(parsers.parse("그 조회는 {day} 일별 값과 {week_start} 주별 값에 포함된다"))
+def views_fall_in_day_and_week(world, day, week_start):
+    assert world.timed_views > 0
+    for unit, period in (("day", day), ("week", week_start)):
+        cells = [cell for cell in world.trends[unit] if cell["period"] == period]
+        assert cells, f"{unit} 추이에 {period} 칸이 없다: {world.trends[unit]}"
+        assert cells[0]["views"] == world.timed_views
 
 
 @then(parsers.parse("가상 구매 수는 {purchases:d}이고 고유 가상 구매자 수는 {unique:d}다"))
