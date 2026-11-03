@@ -152,6 +152,7 @@ def create_draft(company_token: str) -> dict:
         "name": name,
         "categoryId": SEED_LEAF_CATEGORY_ID,
         "price": 2900,
+        "totalAmount": 500,  # backend ROC-180: 전체 중량 필수
         "unitLabel": "500g",
         "keyFeatures": "산지에서 바로 보내는 사과",  # backend ROC-172: companyDescription 대신 keyFeatures·description이 필수
         "description": "QA 테스트용 사과 상품 설명",
