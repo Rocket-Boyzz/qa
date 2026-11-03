@@ -118,7 +118,7 @@ backend가 AI 서버를 부르는 코드와 주소 환경변수도 아직 없습
 | `test-data/seed.sql` | 실제 PostgreSQL 17(backend Flyway V1~V4 적용 뒤)에 적재 확인. 상품 2개·운영자 1개·카테고리 3개, 재실행해도 같다 |
 | `api-tests/test_smoke.py` | 6개 모두 통과(서비스 응답, 시드 상품, 소비자 가입, 기업 가입, 운영자 로그인) |
 | GitHub Actions 워크플로 | **실행하지 못함.** Secret `APP_REPOS_TOKEN`이 없다. 로컬 실행과 같은 `scripts/test-env.sh up`·pytest를 쓰므로 로컬 결과와 같으리라 보지만(추정) 실제 runner에서는 확인하지 못했다 |
-| `api-tests/` 전체 | 2026-11-03 develop(backend·frontend·ai·infra 최신)으로 실행: **24 passed, 16 skipped, 14 failed**. 실패 14개는 모두 `test_dashboard.py`로, backend 복사본에서 `@todo`가 없는(구현된) dashboard 시나리오 6건에 QA 연결 코드(step)가 없어서다(ROC-68이 원본에 추가한 시나리오, 이 PR 범위 밖). smoke·event·product-register는 통과. 이 PR에서 고친 것: backend ROC-172로 상품 등록 수정본 필수값이 `keyFeatures`·`description`으로 바뀐 것을 `create_draft`에 반영, ROC-126 xfail 제거 |
+| `api-tests/` 전체 | 2026-11-03 develop(backend·frontend·ai·infra 최신)으로 실행: **37 passed, 17 skipped, 0 failed**(약 23초). skipped 17개는 backend `@todo`·복사본에 없는 시나리오와, 실제 오늘이 "오늘이 2026-11-15이고"보다 이른 TC-DASH-008 주별 퍼널 1건(backend 시계를 바꿀 수 없어 그날 이후 자동 실행. 날짜를 14일 앞당긴 임시 사본으로 로직은 통과 확인). 2000명 시나리오(TC-DASH-004 사사오입)는 가입·조회를 병렬 호출해 몇 초 안에 끝난다. backend ROC-172(수정본 필수값 `keyFeatures`·`description`)와 ROC-126(xfail 제거)을 반영했다 |
 | frontend 컨테이너와 `e2e/` | 로컬에서 실제 실행함. `up`(frontend 포함) 뒤 `npm test`: **8 passed, 11 skipped**(TC-AUTH-006 7행, TC-SHOP-016 통과. 나머지는 frontend 복사본에서 `@todo`이거나 없음). frontend가 구현했는데(`@todo` 없음) 연결 코드가 없으면 실패하는 것도 확인함 |
 
 ## 후속
