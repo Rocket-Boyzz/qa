@@ -60,7 +60,9 @@ python3 -m venv .venv && .venv/bin/pip install -r api-tests/requirements.txt   #
 
 E2E(`e2e/`)는 [`e2e/README.md`](../e2e/README.md)대로 `cd e2e && npm ci && npx playwright install chromium && npm test`로 실행합니다.
 
-`api-tests/test_smoke.py`가 서비스 응답, 시드 상품, 소비자·기업·운영자 계정 얻기를 확인하고, `api-tests/test_event.py`가 `test-cases/event.feature`의 `@API` 시나리오를 실행합니다([`api-tests/README.md`](../api-tests/README.md)).
+`api-tests/test_smoke.py`가 서비스 응답, 시드 상품, 소비자·기업·운영자 계정 얻기를 확인하고, `test_event.py`·`test_product_register.py`·`test_dashboard.py`가 각각 `event`·`product-register`·`dashboard.feature`의 `@API` 시나리오(AC-07·08·09)를 실행합니다([`api-tests/README.md`](../api-tests/README.md)).
+
+backend가 아직 구현하지 않은 시나리오는 건너뜁니다. backend `.feature` 복사본(`BACKEND_FEATURES_DIR`, 기본 `../backend/src/test/resources/features`, Actions는 `.src/backend/...`)에서 `@todo`가 붙었거나 복사본에 없는 시나리오가 대상이고, 폴더가 없으면 모두 실행합니다.
 
 ## 테스트 데이터
 

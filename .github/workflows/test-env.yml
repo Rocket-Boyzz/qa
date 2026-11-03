@@ -1,6 +1,6 @@
 name: Test env
 
-# develop 소스로 테스트 환경(docker-compose.test.yml)을 띄우고 api-tests(스모크, event.feature @API 시나리오)와 e2e(@E2E 시나리오)를 실행한다(ROC-72, ROC-65, ROC-73). 설명: docs/test-env.md
+# develop 소스로 테스트 환경(docker-compose.test.yml)을 띄우고 api-tests(스모크, event·product-register·dashboard.feature의 @API 시나리오)와 e2e(@E2E 시나리오)를 실행한다(ROC-72, ROC-65, ROC-74, ROC-73). 설명: docs/test-env.md
 # 수동 실행(Actions > Test env > Run workflow)만 지원한다. 정기·자동 실행은 환경이 안정된 뒤에 추가한다(docs/test-plan.md 7장).
 # frontend·backend·ai·infra는 비공개 저장소라 Secret APP_REPOS_TOKEN(네 저장소 Contents 읽기 권한)이 필요하다.
 on:
@@ -101,7 +101,10 @@ jobs:
       - name: Start services and seed data
         run: scripts/test-env.sh up
 
-      - name: API tests (smoke + event.feature)
+      # backend 복사본에서 @todo가 붙은(미구현) 시나리오를 건너뛰도록 위치를 알려 준다(api-tests/conftest.py).
+      - name: API tests (smoke + @API scenarios)
+        env:
+          BACKEND_FEATURES_DIR: ${{ github.workspace }}/.src/backend/src/test/resources/features
         run: python -m pytest api-tests
 
       - uses: actions/setup-node@v7
