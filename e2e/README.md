@@ -29,7 +29,7 @@ npx playwright show-report                               # HTML 리포트
 
 | 파일 | 내용 |
 |---|---|
-| `playwright.config.ts` | `@E2E`만 선택, 연결 코드 없는 시나리오는 skip, 실패 시 trace·스크린샷 |
+| `playwright.config.ts` | `@E2E`만 선택, 연결 코드 없는 시나리오는 실행 시 실패(단 skip 대상 제외), 실패 시 trace·스크린샷 |
 | `fixtures.ts` | frontend 복사본 기준 skip 규칙 |
 | `support.ts` | 가입용 토큰 서명, 역할별 계정 만들기·로그인(API) — `api-tests/support.py`를 옮긴 것 |
 | `steps/steps.ts` | TC-AUTH-006, TC-SHOP-016 연결 코드 |
@@ -39,7 +39,8 @@ npx playwright show-report                               # HTML 리포트
 아래 시나리오는 실패가 아니라 **skip**입니다(`api-tests`와 같은 판단).
 
 - frontend 복사본(같은 파일 이름)에 같은 이름의 시나리오가 없거나 `@todo`가 붙은 것: 아직 구현 전. 복사본 폴더가 없으면 모두 실행합니다.
-- 연결 코드(`steps/`)가 아직 없는 단계가 있는 것. 연결 코드를 쓰면 저절로 실행됩니다.
+
+반대로 frontend 복사본에서 `@todo`가 없는(frontend가 구현한) 시나리오에 연결 코드(`steps/`)가 없으면 **실패**합니다(`missingSteps: 'fail-on-run'`). QA 연결 코드가 빠졌다는 신호입니다.
 
 ### 로그인과 데이터
 

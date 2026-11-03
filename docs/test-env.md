@@ -118,8 +118,8 @@ backend가 AI 서버를 부르는 코드와 주소 환경변수도 아직 없습
 | `test-data/seed.sql` | 실제 PostgreSQL 17(backend Flyway V1~V4 적용 뒤)에 적재 확인. 상품 2개·운영자 1개·카테고리 3개, 재실행해도 같다 |
 | `api-tests/test_smoke.py` | 6개 모두 통과(서비스 응답, 시드 상품, 소비자 가입, 기업 가입, 운영자 로그인) |
 | GitHub Actions 워크플로 | **실행하지 못함.** Secret `APP_REPOS_TOKEN`이 없다. 로컬 실행과 같은 `scripts/test-env.sh up`·pytest를 쓰므로 로컬 결과와 같으리라 보지만(추정) 실제 runner에서는 확인하지 못했다 |
-| `api-tests/test_event.py` | 실제 환경에서 `pytest api-tests` 전체 실행: **17 passed**(smoke 6 + event.feature 11, 2026-11-03 develop). 이전에 xfail이던 같은 `Idempotency-Key` 재요청은 backend ROC-126 구현으로 통과해 목록에서 지웠다. 두 번 연속 실행해도 같은 결과(소비자를 테스트마다 새로 가입시킴) |
-| frontend 컨테이너와 `e2e/` | 로컬에서 실제 실행함. `scripts/test-env.sh up`(frontend 포함, 캐시 있는 빌드 약 1분 30초) 뒤 `npm test`: **8 passed, 11 skipped**(TC-AUTH-006 7행, TC-SHOP-016 통과. 나머지는 연결 코드 없음) |
+| `api-tests/` 전체 | 2026-11-03 develop(backend·frontend·ai·infra 최신)으로 실행: **24 passed, 16 skipped, 14 failed**. 실패 14개는 모두 `test_dashboard.py`로, backend 복사본에서 `@todo`가 없는(구현된) dashboard 시나리오 6건에 QA 연결 코드(step)가 없어서다(ROC-68이 원본에 추가한 시나리오, 이 PR 범위 밖). smoke·event·product-register는 통과. 이 PR에서 고친 것: backend ROC-172로 상품 등록 수정본 필수값이 `keyFeatures`·`description`으로 바뀐 것을 `create_draft`에 반영, ROC-126 xfail 제거 |
+| frontend 컨테이너와 `e2e/` | 로컬에서 실제 실행함. `up`(frontend 포함) 뒤 `npm test`: **8 passed, 11 skipped**(TC-AUTH-006 7행, TC-SHOP-016 통과. 나머지는 frontend 복사본에서 `@todo`이거나 없음). frontend가 구현했는데(`@todo` 없음) 연결 코드가 없으면 실패하는 것도 확인함 |
 
 ## 후속
 

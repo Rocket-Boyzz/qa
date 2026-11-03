@@ -6,9 +6,12 @@ const testDir = defineBddConfig({
   features: '../test-cases/*.feature',
   featuresRoot: '../test-cases',
   steps: ['steps/*.ts', 'fixtures.ts'],
+  // 연결 코드가 하나도 없는 시나리오에도 skip 규칙(fixtures.ts)이 적용되게 모든 생성 파일이 같은 test를 쓴다.
+  importTestFrom: 'fixtures.ts',
   tags: '@E2E',
-  // 연결 코드(steps)가 아직 없는 시나리오는 실패시키지 않고 건너뛴다. 연결 코드를 쓰면 저절로 실행된다.
-  missingSteps: 'skip-scenario',
+  // 연결 코드(steps)가 없어도 생성은 되게 하고 실행할 때 실패시킨다. frontend가 구현한(@todo 없는) 시나리오에 QA 연결 코드가 빠지면 실패 신호가 되고,
+  // @todo이거나 복사본에 없는 시나리오는 fixtures.ts가 단계 실행 전에 skip한다.
+  missingSteps: 'fail-on-run',
 });
 
 export default defineConfig({
