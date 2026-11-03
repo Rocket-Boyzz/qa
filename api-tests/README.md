@@ -24,6 +24,7 @@ python3 -m venv .venv && .venv/bin/pip install -r api-tests/requirements.txt   #
 |---|---|---|
 | `JWT_SECRET` | 가입용 토큰 서명 키(backend와 같은 값) | 테스트 환경 더미 기본값(`support.py`) |
 | `OPERATOR_PASSWORD` | 시드 운영자 비밀번호 | 테스트 환경 더미 기본값 |
+| `BACKEND_FEATURES_DIR` | backend `.feature` 복사본 폴더(미구현 시나리오 skip 판단) | `../backend/src/test/resources/features` |
 | `BACKEND_URL`, `AI_URL` | 대상 서버 주소 | `http://localhost:8080`, `http://localhost:8000` |
 | `PGHOST` `PGPORT` `PGDATABASE` `PGUSER` `PGPASSWORD` | DB 접속 정보(이벤트·주문 저장 결과 조회) | `127.0.0.1:5432`, `naeil`, 더미 비밀번호(`support.py`) |
 
@@ -31,6 +32,8 @@ python3 -m venv .venv && .venv/bin/pip install -r api-tests/requirements.txt   #
 |---|---|
 | `test_smoke.py` | 환경이 살아 있는지: 서비스 응답, 시드 상품, 소비자·기업·운영자 계정 얻기 |
 | `test_event.py` | `test-cases/event.feature`의 `@API` 시나리오(TC-EVT-001·003) 연결 코드 |
+| `test_product_register.py` | `product-register.feature`의 `@API` 시나리오(TC-REG-007, AC-07): 승인 전 상품의 이벤트 거부 |
+| `test_dashboard.py` | `dashboard.feature`의 `@API` 시나리오 중 backend 구현분(TC-DASH-003·004·005·006, AC-09): 기업 가입→등록→승인으로 진열하고 이벤트·주문 뒤 metrics 확인 |
 | `support.py` | 공용 함수: backend 호출, 가입용 토큰 서명, 소비자 가입, 이벤트·주문 요청 |
 | `conftest.py` | 공용 fixture(소비자, DB 연결)와 `@API` 시나리오 선택·알려진 backend 미구현 표시 |
 
@@ -40,6 +43,7 @@ qa의 `@API` 시나리오는 **pytest-bdd로 `test-cases/*.feature` 원본을 �
 
 - 이유: ADR-024는 `.feature`의 문장 하나를 계층별 실행기가 실행하도록 정했고, ai 레포가 이미 pytest-bdd를 씁니다([`bdd-test/python.md`](../.claude/skills/bdd-test/python.md)). `api-tests/`는 pytest라서 같은 도구를 씁니다. 문장과 검증 코드를 따로 두면 어긋나므로 시나리오를 pytest 함수로 번역하지 않았습니다.
 - 파일 하나가 한 `.feature`를 `scenarios("../test-cases/<영역>.feature")`로 묶고, 시나리오의 **문장 그대로** 연결 코드를 둡니다. 문장을 바꿔야 하면 원본(`test-cases/`)을 먼저 고칩니다.
+- backend가 구현하지 않은 시나리오도 건너뜁니다. backend `.feature` 복사본(`BACKEND_FEATURES_DIR`, 기본 `../backend/src/test/resources/features`)에서 `@todo`가 붙었거나 복사본에 없는 시나리오입니다. 폴더가 없으면 모두 실행합니다.
 - `@API` 태그가 없는 시나리오는 건너뜁니다(`conftest.py`). 원본 한 파일에 `@BE`·`@FE` 시나리오가 섞여 있어도 안전합니다.
 - 이벤트 저장 결과는 backend에 조회 API가 없어 DB(`behaviorEvent`, `virtualOrder`)를 직접 조회합니다. 소비자는 테스트마다 새로 가입시키고 소비자 ID로 조회하므로 다른 테스트의 이벤트와 섞이지 않습니다.
 - backend가 아직 구현하지 않아 실패하는 시나리오는 `conftest.py`의 `KNOWN_BACKEND_GAPS`에 이유와 함께 적어 `xfail(strict)`로 둡니다. 구현되면 XPASS로 실패해 목록에서 지우라고 알려 줍니다. 현재 항목: 같은 `Idempotency-Key`로 주문 재요청(TC-EVT-003, backend ROC-126).
