@@ -1,18 +1,19 @@
 # 테스트 환경 (docker-compose.test.yml)
 
-develop 소스로 postgres·ai·backend를 띄워 QA 테스트(`api-tests/`)를 실행하는 환경입니다(ROC-72). 배경은 [테스트 계획](test-plan.md) 7-8장입니다.
+develop 소스로 postgres·ai·backend·frontend를 띄워 QA 테스트(`api-tests/`, `e2e/`)를 실행하는 환경입니다(ROC-72, ROC-73). 배경은 [테스트 계획](test-plan.md) 7-8장입니다.
 
 ```
 qa 레포 ─ scripts/test-env.sh up ─┬─ db       postgres:17            127.0.0.1:5432
                                    ├─ ai       infra/docker/ai.Dockerfile       127.0.0.1:8000
-                                   └─ backend  infra/docker/backend.Dockerfile  127.0.0.1:8080
+                                   ├─ backend  infra/docker/backend.Dockerfile  127.0.0.1:8080
+                                   └─ frontend compose 안 Dockerfile(nginx)     127.0.0.1:3000
                                    그다음 test-data/seed.sql 적재
 ```
 
 | 서비스 | 넣었나 | 비고 |
 |---|---|---|
 | db, backend, ai | 예 | |
-| frontend | **아니오** | Dockerfile·이미지 빌드 방법이 없다. dev 배포는 `npm run build` 결과를 S3에 올리고 CloudFront가 `/api/*`를 backend로 보낸다(infra `docs/deploy-dev.md`). E2E(ROC-73)에서 정적 파일 서버와 `/api` 전달을 정해 추가한다 |
+| frontend | 예(ROC-73) | infra에 frontend Dockerfile이 없다(dev 배포는 `npm run build` 결과를 S3에 올리고 CloudFront가 `/api/*`를 backend로 보낸다). 그래서 compose의 `dockerfile_inline`으로 소스를 `npm run build`(`VITE_API_BASE_URL` 비움)한 뒤 nginx로 서빙하고, `docker/frontend-nginx.conf`가 CloudFront처럼 `/api/*`를 backend로 넘기고 확장자 없는 경로를 `index.html`로 보낸다. 같은 출처라 CORS 설정이 필요 없다. 접속 `http://localhost:3000`(`FRONTEND_PORT`로 변경) |
 
 ## 이미지는 소스에서 직접 빌드한다
 
@@ -29,7 +30,7 @@ ECR이 필요해지면(빌드 시간이 문제될 때) infra 담당에게 qa용 
 
 ## 띄우기와 내리기
 
-필요한 것: Docker(compose v2.18 이상), `python3`. `backend`, `ai`, `infra` 레포를 이 레포 **옆 폴더**에 두고 develop을 최신으로 받아 둡니다(`../backend`, `../ai`, `../infra`). 다른 위치면 `SRC_DIR=/경로`를 지정합니다. 옆 폴더의 작업 중인 브랜치를 건드리고 싶지 않으면 `git archive origin/develop | tar -x -C <폴더>`로 내보낸 사본을 `SRC_DIR`로 쓸 수 있습니다.
+필요한 것: Docker(compose v2.18 이상), `python3`. `frontend`, `backend`, `ai`, `infra` 레포를 이 레포 **옆 폴더**에 두고 develop을 최신으로 받아 둡니다(`../frontend`, `../backend`, `../ai`, `../infra`). 다른 위치면 `SRC_DIR=/경로`를 지정합니다. 옆 폴더의 작업 중인 브랜치를 건드리고 싶지 않으면 `git archive origin/develop | tar -x -C <폴더>`로 내보낸 사본을 `SRC_DIR`로 쓸 수 있습니다.
 
 ```bash
 scripts/test-env.sh up      # 빌드 → 기동 → 헬스체크 통과 대기 → 테스트 데이터 적재
@@ -56,6 +57,8 @@ scripts/test-env.sh down    # 컨테이너와 DB 데이터까지 삭제
 python3 -m venv .venv && .venv/bin/pip install -r api-tests/requirements.txt   # 처음 한 번
 .venv/bin/python -m pytest api-tests
 ```
+
+E2E(`e2e/`)는 [`e2e/README.md`](../e2e/README.md)대로 `cd e2e && npm ci && npx playwright install chromium && npm test`로 실행합니다.
 
 `api-tests/test_smoke.py`가 서비스 응답, 시드 상품, 소비자·기업·운영자 계정 얻기를 확인하고, `test_event.py`·`test_product_register.py`·`test_dashboard.py`가 각각 `event`·`product-register`·`dashboard.feature`의 `@API` 시나리오(AC-07·08·09)를 실행합니다([`api-tests/README.md`](../api-tests/README.md)).
 
@@ -95,15 +98,15 @@ backend가 AI 서버를 부르는 코드와 주소 환경변수도 아직 없습
 
 ## GitHub Actions
 
-워크플로 `.github/workflows/test-env.yml`(Actions > **Test env** > Run workflow, 수동 실행)이 위 `up` → `pytest api-tests`를 실행합니다. 실행 요약에 테스트한 backend·ai·infra 커밋 SHA를 남깁니다. backend·ai·infra의 브랜치·커밋을 입력으로 고를 수 있습니다(기본 `develop`).
+워크플로 `.github/workflows/test-env.yml`(Actions > **Test env** > Run workflow, 수동 실행)이 위 `up` → `pytest api-tests` → E2E(`npm test`)를 실행합니다. E2E는 frontend 복사본 `.feature`(워크플로가 받은 `.src/frontend/src/features`)에서 `@todo`가 있거나 없는 시나리오를 건너뜁니다. 실패하면 Playwright 리포트·스크린샷·trace를 artifact `playwright-report`로 올립니다. 실행 요약에 테스트한 frontend·backend·ai·infra 커밋 SHA를 남깁니다. frontend·backend·ai·infra의 브랜치·커밋을 입력으로 고를 수 있습니다(기본 `develop`).
 
 ### GitHub Secret (qa 레포에 등록)
 
 | 이름 | 용도 | 만드는 법 |
 |---|---|---|
-| `APP_REPOS_TOKEN` | 비공개 레포 `backend`, `ai`, `infra`를 checkout | fine-grained 토큰. Repository access는 위 세 레포, 권한은 Contents **Read-only**. 등록 위치 `Rocket-Boyzz/qa` Settings > Secrets and variables > Actions. 값이 없으면 워크플로가 첫 단계에서 이유를 알리고 멈춘다 |
+| `APP_REPOS_TOKEN` | 비공개 레포 `frontend`, `backend`, `ai`, `infra`를 checkout | fine-grained 토큰. Repository access는 위 **네 레포(frontend 추가 필요)**, 권한은 Contents **Read-only**. 등록 위치 `Rocket-Boyzz/qa` Settings > Secrets and variables > Actions. 값이 없으면 워크플로가 첫 단계에서 이유를 알리고 멈춘다 |
 
-다른 Secret은 필요 없습니다. DB 비밀번호·JWT 서명 키·운영자 비밀번호는 임시 환경 전용 더미 기본값을 쓰고, AWS 자격은 ECR을 쓰지 않아 필요 없으며, `OPENAI_API_KEY`는 일부러 넣지 않습니다. E2E(ROC-73)에서 frontend를 받게 되면 토큰 권한에 `frontend`를 추가합니다.
+다른 Secret은 필요 없습니다. DB 비밀번호·JWT 서명 키·운영자 비밀번호는 임시 환경 전용 더미 기본값을 쓰고, AWS 자격은 ECR을 쓰지 않아 필요 없으며, `OPENAI_API_KEY`는 일부러 넣지 않습니다. 기존 토큰에 `frontend` 권한이 없으면 frontend 체크아웃이 실패하므로 Repository access에 `frontend`를 추가해야 합니다.
 
 ## 확인한 것과 확인하지 못한 것
 
@@ -115,11 +118,12 @@ backend가 AI 서버를 부르는 코드와 주소 환경변수도 아직 없습
 | `test-data/seed.sql` | 실제 PostgreSQL 17(backend Flyway V1~V4 적용 뒤)에 적재 확인. 상품 2개·운영자 1개·카테고리 3개, 재실행해도 같다 |
 | `api-tests/test_smoke.py` | 6개 모두 통과(서비스 응답, 시드 상품, 소비자 가입, 기업 가입, 운영자 로그인) |
 | GitHub Actions 워크플로 | **실행하지 못함.** Secret `APP_REPOS_TOKEN`이 없다. 로컬 실행과 같은 `scripts/test-env.sh up`·pytest를 쓰므로 로컬 결과와 같으리라 보지만(추정) 실제 runner에서는 확인하지 못했다 |
-| `api-tests/test_event.py` | 실제 환경에서 `pytest api-tests` 전체 실행: **16 passed, 1 xfailed**(smoke 6 + event.feature 10 통과). xfail 1개는 같은 `Idempotency-Key`로 주문을 다시 요청하면 주문이 2건 생기는 backend 미구현(ROC-126). 두 번 연속 실행해도 같은 결과(소비자를 테스트마다 새로 가입시킴) |
+| `api-tests/` 전체 | 2026-11-03 develop(backend·frontend·ai·infra 최신)으로 실행: **37 passed, 17 skipped, 0 failed**(약 23초). skipped 17개는 backend `@todo`·복사본에 없는 시나리오와, 실제 오늘이 "오늘이 2026-11-15이고"보다 이른 TC-DASH-008 주별 퍼널 1건(backend 시계를 바꿀 수 없어 그날 이후 자동 실행. 날짜를 14일 앞당긴 임시 사본으로 로직은 통과 확인). 2000명 시나리오(TC-DASH-004 사사오입)는 가입·조회를 병렬 호출해 몇 초 안에 끝난다. backend ROC-172(수정본 필수값 `keyFeatures`·`description`)와 ROC-126(xfail 제거)을 반영했다 |
+| frontend 컨테이너와 `e2e/` | 로컬에서 실제 실행함. `up`(frontend 포함) 뒤 `npm test`: **8 passed, 11 skipped**(TC-AUTH-006 7행, TC-SHOP-016 통과. 나머지는 frontend 복사본에서 `@todo`이거나 없음). frontend가 구현했는데(`@todo` 없음) 연결 코드가 없으면 실패하는 것도 확인함 |
 
 ## 후속
 
-- frontend 추가와 Playwright 연결(ROC-73)
+- E2E 연결 코드 추가(TC-REG-006·007, TC-SHOP-012, TC-DASH-004. frontend 구현 후)
 - backend → ai 주소 환경변수가 생기면 compose에 추가
 - ai·backend에 외부 호출 mock 스위치가 생기면 compose에 반영
 - 빌드 시간이 길면 Docker 빌드 캐시(`type=gha`) 또는 ECR pull로 전환

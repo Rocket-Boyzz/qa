@@ -7,11 +7,8 @@ import pytest
 from support import DB_CONNECT, signup_consumer
 
 # backend 미구현 때문에 실패하는 것으로 확인된 시나리오(이름 → 이유). 실패를 xfail로 두어 CI는 통과시키되 보고서에 남긴다.
-# strict라서 backend가 구현해 통과하면(XPASS) 실패로 알려 준다. 그때 이 목록에서 지운다.
-KNOWN_BACKEND_GAPS = {
-    "같은 Idempotency-Key로 주문을 다시 요청해도 가상 구매 이벤트는 다시 저장되지 않는다":
-        "가상 주문이 Idempotency-Key를 아직 읽지 않는다(VirtualOrderController 주석, backend ROC-126)",
-}
+# strict라서 backend가 구현해 통과하면(XPASS) 실패로 알려 준다. 그때 이 목록에서 지운다. 지금은 없다(Idempotency-Key는 backend ROC-126 구현으로 통과).
+KNOWN_BACKEND_GAPS: dict[str, str] = {}
 
 # backend 레포의 .feature 복사본 폴더. 거기서 @todo가 붙었거나 복사본에 아직 없는 시나리오는 backend가 구현하지 않은 것이라 건너뛴다.
 # 폴더가 없으면(backend를 옆에 두지 않은 경우) 이 판단 없이 모두 실행한다. CI는 워크플로가 BACKEND_FEATURES_DIR을 지정한다.
