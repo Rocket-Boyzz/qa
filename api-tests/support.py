@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import os
+import random
 import time
 import uuid
 from datetime import datetime, timezone
@@ -66,6 +67,13 @@ def signup_consumer(age_group: str = "20대", gender: str = "여") -> dict:
     response = api("PUT", "/consumers/me/profile", token=sign_signup_token(), json=body)
     assert response.status_code == 200, response.text
     return response.json()
+
+
+def fake_biz_reg_no() -> str:
+    """가짜 사업자등록번호(숫자 10자리). backend가 마지막 자리 검증 숫자를 확인하므로(ROC-108) 앞 9자리로 계산해 붙인다. 실제 번호가 아니다."""
+    digits = [random.randrange(10) for _ in range(9)]
+    total = sum(d * w for d, w in zip(digits, (1, 3, 7, 1, 3, 7, 1, 3, 5))) + digits[8] * 5 // 10
+    return "".join(map(str, digits)) + str((10 - total % 10) % 10)
 
 
 def now_utc() -> datetime:
