@@ -16,6 +16,12 @@ BACKEND_FEATURES_DIR = Path(
     os.environ.get("BACKEND_FEATURES_DIR") or Path(__file__).resolve().parents[2] / "backend/src/test/resources/features"
 )
 
+# backend에 기능이 아직 없어 실행할 수 없는 qa 전용 시나리오(이름 → 이유). 건너뛴다. 기능이 생기면 step을 연결하고 여기서 지운다.
+QA_PENDING = {
+    "직접 입력으로 등록한 상품의 AI 리포트는 대시보드와 같은 수치를 근거로 쓴다": "backend AI 인사이트 API 없음(ROC-94 등)",
+    "아이디어 분석으로 등록한 상품도 승인 뒤 장보기와 대시보드까지 이어진다": "AI 등록 도우미 3주차(ROC-86~89)",
+}
+
 
 def _backend_scenarios() -> tuple[set[str], set[str]]:
     """backend 복사본의 (전체 시나리오 이름, @todo가 붙은 시나리오 이름). 태그 줄은 바로 아래 Scenario(Outline) 줄에 붙는다."""
@@ -50,10 +56,15 @@ def pytest_bdd_before_scenario(request, feature, scenario):
     """이 레포는 @API 시나리오만 실행한다(원본 .feature에는 @BE·@FE 시나리오도 섞일 수 있다)."""
     if "API" not in scenario.tags:
         pytest.skip("@API 태그가 없는 시나리오(다른 계층에서 실행)")
-    if scenario.name in BACKEND_TODO_SCENARIOS:
-        pytest.skip("backend 미구현(@todo)")
-    if BACKEND_SCENARIOS and scenario.name not in BACKEND_SCENARIOS:
-        pytest.skip("backend 미구현(backend 복사본에 아직 없음)")
+    pending = QA_PENDING.get(scenario.name)
+    if pending:
+        pytest.skip(f"qa 전용 시나리오, {pending}")
+    # backend 복사본 기준 판단은 @BE 시나리오에만 한다. @BE 없는 @API 시나리오(예: flow.feature)는 backend로 복사되지 않는다.
+    if "BE" in scenario.tags:
+        if scenario.name in BACKEND_TODO_SCENARIOS:
+            pytest.skip("backend 미구현(@todo)")
+        if BACKEND_SCENARIOS and scenario.name not in BACKEND_SCENARIOS:
+            pytest.skip("backend 미구현(backend 복사본에 아직 없음)")
     reason = KNOWN_BACKEND_GAPS.get(scenario.name)
     if reason:
         request.node.add_marker(pytest.mark.xfail(reason=reason, strict=True))
