@@ -33,6 +33,7 @@ python3 -m venv .venv && .venv/bin/pip install -r api-tests/requirements.txt   #
 | `test_smoke.py` | 환경이 살아 있는지: 서비스 응답, 시드 상품, 소비자·기업·운영자 계정 얻기 |
 | `test_event.py` | `test-cases/event.feature`의 `@API` 시나리오(TC-EVT-001·003) 연결 코드 |
 | `test_product_register.py` | `product-register.feature`의 `@API` 시나리오(TC-REG-007, AC-07): 승인 전 상품의 이벤트 거부 |
+| `test_auth.py` | `auth.feature`의 `@API` 시나리오 중 TC-AUTH-007(AC-10): 기업 간 대시보드 접근 403·자사 200. TC-AUTH-009는 backend `@todo`라 skip |
 | `test_dashboard.py` | `dashboard.feature`의 `@API` 시나리오 중 backend 구현분(TC-DASH-003·004·005·006, AC-09): 기업 가입→등록→승인으로 진열하고 이벤트·주문 뒤 metrics 확인 |
 | `support.py` | 공용 함수: backend 호출, 가입용 토큰 서명, 소비자 가입, 이벤트·주문 요청 |
 | `conftest.py` | 공용 fixture(소비자, DB 연결)와 `@API` 시나리오 선택·알려진 backend 미구현 표시 |
