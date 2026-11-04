@@ -104,9 +104,9 @@ backend가 AI 서버를 부르는 코드와 주소 환경변수도 아직 없습
 
 | 이름 | 용도 | 만드는 법 |
 |---|---|---|
-| `APP_REPOS_TOKEN` | 비공개 레포 `frontend`, `backend`, `ai`, `infra`를 checkout | fine-grained 토큰. Repository access는 위 **네 레포(frontend 추가 필요)**, 권한은 Contents **Read-only**. 등록 위치 `Rocket-Boyzz/qa` Settings > Secrets and variables > Actions. 값이 없으면 워크플로가 첫 단계에서 이유를 알리고 멈춘다 |
+| `APP_REPOS_TOKEN` | 비공개 레포 `frontend`, `backend`, `ai`, `infra`를 checkout | fine-grained 토큰. Repository access는 위 **네 레포**, 권한은 Contents **Read-only**. 등록 위치 `Rocket-Boyzz/qa` Settings > Secrets and variables > Actions. 값이 없으면 워크플로가 첫 단계에서 이유를 알리고 멈춘다 |
 
-다른 Secret은 필요 없습니다. DB 비밀번호·JWT 서명 키·운영자 비밀번호는 임시 환경 전용 더미 기본값을 쓰고, AWS 자격은 ECR을 쓰지 않아 필요 없으며, `OPENAI_API_KEY`는 일부러 넣지 않습니다. 기존 토큰에 `frontend` 권한이 없으면 frontend 체크아웃이 실패하므로 Repository access에 `frontend`를 추가해야 합니다.
+다른 Secret은 필요 없습니다. DB 비밀번호·JWT 서명 키·운영자 비밀번호는 임시 환경 전용 더미 기본값을 쓰고, AWS 자격은 ECR을 쓰지 않아 필요 없으며, `OPENAI_API_KEY`는 일부러 넣지 않습니다. 토큰이 만료되면 첫 단계(checkout)에서 실패하므로 새로 발급해 Secret을 바꿉니다.
 
 ## 확인한 것과 확인하지 못한 것
 
@@ -117,13 +117,13 @@ backend가 AI 서버를 부르는 코드와 주소 환경변수도 아직 없습
 | `docker-compose.test.yml`, `scripts/test-env.sh up` | **로컬에서 실제로 실행함**(OrbStack, Docker 29.8.2, Compose v5.5.0, 메모리 약 4GB, backend·ai·infra는 `origin/develop`을 내보낸 사본). 빌드·기동·헬스체크 통과, 시드 적재, `up` 재실행(시드 멱등) 확인. 빌드는 `BUILDX_BAKE_ENTITLEMENTS_FS=0`이 있어야 한다(위) |
 | `test-data/seed.sql` | 실제 PostgreSQL 17(backend Flyway V1~V4 적용 뒤)에 적재 확인. 상품 2개·운영자 1개·카테고리 3개, 재실행해도 같다 |
 | `api-tests/test_smoke.py` | 6개 모두 통과(서비스 응답, 시드 상품, 소비자 가입, 기업 가입, 운영자 로그인) |
-| GitHub Actions 워크플로 | **실행하지 못함.** Secret `APP_REPOS_TOKEN`이 없다. 로컬 실행과 같은 `scripts/test-env.sh up`·pytest를 쓰므로 로컬 결과와 같으리라 보지만(추정) 실제 runner에서는 확인하지 못했다 |
+| GitHub Actions 워크플로 | 실행함. Secret `APP_REPOS_TOKEN` 등록 뒤 develop·PR 브랜치로 여러 번 실행해 통과(2026-11-04 qa #43 브랜치: API 43 passed·35 skipped, E2E 8 passed·5 skipped) |
 | `api-tests/` 전체 | 2026-11-03 develop(backend·frontend·ai·infra 최신)으로 실행: **37 passed, 17 skipped, 0 failed**(약 23초). skipped 17개는 backend `@todo`·복사본에 없는 시나리오와, 실제 오늘이 "오늘이 2026-11-15이고"보다 이른 TC-DASH-008 주별 퍼널 1건(backend 시계를 바꿀 수 없어 그날 이후 자동 실행. 날짜를 14일 앞당긴 임시 사본으로 로직은 통과 확인). 2000명 시나리오(TC-DASH-004 사사오입)는 가입·조회를 병렬 호출해 몇 초 안에 끝난다. backend ROC-172(수정본 필수값 `keyFeatures`·`description`)와 ROC-126(xfail 제거)을 반영했다 |
 | frontend 컨테이너와 `e2e/` | 로컬에서 실제 실행함. `up`(frontend 포함) 뒤 `npm test`: **8 passed, 11 skipped**(TC-AUTH-006 7행, TC-SHOP-016 통과. 나머지는 frontend 복사본에서 `@todo`이거나 없음). frontend가 구현했는데(`@todo` 없음) 연결 코드가 없으면 실패하는 것도 확인함 |
 
 ## 후속
 
-- E2E 연결 코드 추가(TC-REG-006·007, TC-SHOP-012, TC-DASH-004. frontend 구현 후)
+- E2E 연결 코드 추가(TC-DASH-004 15% 화면, TC-REG-007 장보기 숨김. frontend 구현 후)
 - backend → ai 주소 환경변수가 생기면 compose에 추가
 - ai·backend에 외부 호출 mock 스위치가 생기면 compose에 반영
 - 빌드 시간이 길면 Docker 빌드 캐시(`type=gha`) 또는 ECR pull로 전환
