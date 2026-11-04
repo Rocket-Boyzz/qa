@@ -1,11 +1,13 @@
 """test-cases/product-register.feature의 @API 시나리오(TC-REG-007, AC-07)를 실행한다(ROC-74).
 
+승인 전 상품의 상세 주소 404와 행동 이벤트 거부를 확인한다.
+
 .feature 원본을 복사하지 않고 그대로 읽는다(ADR-024). 기업 가입, 등록 건·수정본 저장, 진열 요청, 운영자 승인은 실제 API로 한다.
 이벤트가 저장되지 않았는지는 backend에 조회 API가 없어 DB(behaviorEvent)를 직접 읽어 확인한다.
 """
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from support import approve_review, create_draft, new_event, post_events, signup_consumer, signup_company, submit_draft
+from support import api, approve_review, create_draft, new_event, post_events, signup_consumer, signup_company, submit_draft
 
 scenarios("../test-cases/product-register.feature")
 
@@ -43,7 +45,19 @@ def consumer_views_d1(d1):
     return {"event": event, "response": post_events(consumer["accessToken"], [event])}
 
 
+@when("소비자가 D1 상품의 상세 주소로 직접 들어가면", target_fixture="detail")
+def consumer_opens_d1_detail(d1):
+    # 승인 전에는 진열 상품 ID가 없어 등록 건 ID로 상세 주소를 만든다(backend ShoppingSteps와 같다).
+    consumer = signup_consumer("20대", "여")
+    return api("GET", f"/products/{d1['id']}", token=consumer["accessToken"])
+
+
 # ---- Then ----
+
+@then(parsers.parse("응답 상태 코드는 {code:d}다"))
+def detail_status(detail, code):
+    assert detail.status_code == code, detail.text
+
 
 @then(parsers.parse("D1 상품으로 저장된 이벤트는 {count:d}건이다"))
 def stored_events_of_d1(db, sent, count):
