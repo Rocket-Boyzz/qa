@@ -104,10 +104,11 @@ jobs:
 
       # API 테스트가 실패해도 E2E가 실행되게 아래 단계들은 `if`로 서비스가 떴는지만 본다. 둘 중 하나라도 실패하면 잡은 실패다.
       # backend 복사본에서 @todo가 붙은(미구현) 시나리오를 건너뛰도록 위치를 알려 준다(api-tests/conftest.py).
+      # -rs: 로그 끝에 skip 이유별 개수를 남긴다(README "결과 읽는 법").
       - name: API tests (smoke + @API scenarios)
         env:
           BACKEND_FEATURES_DIR: ${{ github.workspace }}/.src/backend/src/test/resources/features
-        run: python -m pytest api-tests
+        run: python -m pytest api-tests -rs
 
       - uses: actions/setup-node@v7
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
