@@ -8,7 +8,7 @@ FR-006,latest,기능,분류 에이전트는 서비스 카테고리 중 하나로
 FR-007,latest,기능,서버가 같은 세부 카테고리 기존 상품 가격으로 평균가·참고 범위를 계산하고 산출 상품 수·비교 기준·갱신 시점을 표시한다,Must,TC-REG-001;TC-REG-002,BE;DB;FE,예정,미작성,AI가 가격을 만들거나 확정하지 않음. 표본 부족이면 산출 불가 표시. 산식·표본 기준 미정(MVP 8장)
 BR-015,latest,업무규칙,가격 참고 정보가 기업이 정한 테스트 가격을 자동으로 대체하지 않는다,Must,TC-REG-016,BE;FE,예정,미작성,최종 테스트 가격은 기업이 확정
 FR-009,latest,기능,트렌드 에이전트가 한 줄 소개에서 상품·특징 키워드를 추출하고 사용한 키워드를 결과에 표시한다,Must,TC-AIREG-004,AI,예정,미작성,키워드 1-3개(AI API 명세)
-FR-010,latest,기능,네이버 키워드별 트렌드로 쇼핑 분야·기간의 상대 클릭 추이를 조회하고 키워드·기간·출처·추이를 표시한다,Must,TC-AIREG-005;TC-AIREG-006,AI;API;FE,예정,미작성,naverCategoryCode 없으면 NO_CATEGORY_CODE
+FR-010,latest,기능,네이버 키워드별 트렌드로 쇼핑 분야·기간의 상대 클릭 추이를 조회하고 키워드·기간·출처·추이를 표시한다,Must,TC-AIREG-005;TC-AIREG-006,AI;API;FE,예정,작성,naverCategoryCode 없으면 NO_CATEGORY_CODE. 주별 지수 weekly(ai #77, ROC-88)
 FR-011,latest,기능,성별 상대 클릭 관심도·추이를 표시하고 실제 구매자 비율·구매력으로 표현하지 않는다,Must,TC-AIREG-017,AI;FE,예정,미작성,
 FR-012,latest,기능,연령대별 상대 클릭 관심도·추이를 표시하고 실제 구매자 분포로 표현하지 않는다,Must,TC-AIREG-018,AI;FE,예정,미작성,
 FR-013,latest,기능,기업은 1차 결과를 보고 입력을 고쳐 다시 분석하거나 2차로 진행하며 분석 결과와 연결된 입력을 확인할 수 있다,Must,TC-AIREG-019,FE;E2E,예정,미작성,1차 결과는 localStorage 보관
@@ -42,7 +42,7 @@ FR-027,latest,기능,"낱개 상품을 장바구니에 담고 수량 변경·삭
 BR-008,latest,업무규칙,"장바구니 내용은 브라우저에 저장하고, 장바구니 담기 이벤트는 기록만 하며 대시보드·AI 인사이트에 쓰지 않는다",Must,TC-SHOP-006;TC-DASH-006,FE;BE,예정,미작성,일부 작성: TC-DASH-006
 FR-026,latest,기능,"장바구니 또는 바로 구매로 실결제 없이 주문 완료 화면까지 진행하고, 가상 구매 이벤트가 기록된다",Must,TC-SHOP-008;TC-SHOP-009;TC-SHOP-010;TC-EVT-001,BE;DB;E2E,예정,미작성,일부 작성: TC-EVT-001. 주문 당시 상품명·가격 저장. 실제 지출 0원 표시. Idempotency-Key
 BR-001,latest,업무규칙,가상 구매는 실제 결제·주문·배송을 일으키지 않는다,Must,TC-SHOP-016,FE;BE;E2E,예정,작성,
-FR-049,latest,기능,소비자는 본인 가상 주문 목록·상세(주문 당시 상품명·가격·수량)만 조회하고 타인 주문은 조회할 수 없다,Must,TC-SHOP-011;TC-SHOP-012,BE;API;E2E,예정,미작성,일부 작성: TC-SHOP-012. NFR-006. TC-SHOP-012 qa api-tests 연결(ROC-74)
+FR-049,latest,기능,소비자는 본인 가상 주문 목록·상세(주문 당시 상품명·가격·수량)만 조회하고 타인 주문은 조회할 수 없다,Must,TC-SHOP-011;TC-SHOP-012,FE;BE;API;E2E,예정,작성,NFR-006. TC-SHOP-012 qa api-tests 연결(ROC-74). TC-SHOP-011 화면은 SCR-011(frontend ROC-39). 가상 배송 진행(ADR-051)·로그인 제공자 표시는 요구사항 없음
 FR-029,latest,기능,목록 노출·상세 조회·장바구니 담기·가상 구매를 표준 이벤트로 기록하고 이벤트 ID·사용자 ID·연령대·성별·상품 ID·제시 가격·타임스탬프를 저장한다,Must,TC-EVT-001;TC-EVT-002,BE;DB;API,예정,미작성,일부 작성: TC-EVT-001. impression·product_view·cart_add·virtual_purchase
 FR-030,latest,기능,같은 이벤트 고유 ID는 한 번만 저장한다,Must,TC-EVT-003,BE;DB;API,예정,작성,P0. 네트워크 재전송 포함
 QA-03,derived,업무규칙,"연령대·성별은 서버가 프로필에서 채우고, 기업·운영자 행동은 기록하지 않는다",Must,TC-EVT-004;TC-EVT-005,BE,예정,미작성,출처: 데이터 스키마
@@ -76,7 +76,7 @@ QA-06,derived,기능,"두 등록 경로 모두 등록·승인·진열·구매·�
 AC-01,latest,인수조건,한 줄 소개 없이 분석을 요청하면 시작하지 않고 유효한 소개만으로(원가·가격 없이) 분석을 시작할 수 있다,Must,TC-AIREG-001;TC-AIREG-020,FE;API,예정,미작성,FR-005·AIR-002
 AC-02,latest,인수조건,‘상품 페이지 바로 만들기’를 고르면 1차 분석 없이 2차 입력 화면으로 이동한다,Must,TC-REG-015,FE;E2E,예정,미작성,FR-008·FR-014
 AC-03,latest,인수조건,"가격 참고 정보의 평균가·참고 범위가 같은 표본 재계산값과 일치하고, 최종 가격은 기업이 확정한다",Must,TC-REG-001;TC-REG-016,BE;DB,예정,미작성,FR-006·FR-007·BR-015. 산식 확정 후 검증 가능
-AC-04,latest,인수조건,"외부 키워드 분석은 원 응답대로 표시하고 구매 지표로 표현하지 않으며, 데이터 없음·실패 항목에 수치를 만들지 않는다",Must,TC-AIREG-005;TC-AIREG-007;TC-AIREG-008;TC-AIREG-009,AI;API;FE,예정,미작성,FR-009-012·AIR-003·AIR-013
+AC-04,latest,인수조건,"외부 키워드 분석은 원 응답대로 표시하고 구매 지표로 표현하지 않으며, 데이터 없음·실패 항목에 수치를 만들지 않는다",Must,TC-AIREG-005;TC-AIREG-007;TC-AIREG-008;TC-AIREG-009,AI;API;FE,예정,미작성,FR-009-012·AIR-003·AIR-013. 일부 작성: TC-AIREG-005
 AC-05,latest,인수조건,두 진입 경로 모두 상품 정보·소개문·이미지가 미리보기에 반영되고 입력한 사실은 AI가 바꾸지 않는다,Must,TC-AIREG-011;TC-AIREG-012;TC-REG-020,AI;FE;E2E,예정,미작성,FR-014-016·FR-019. 일부 작성: TC-AIREG-011·012
 AC-06,latest,인수조건,"필수 정보·대표 이미지·최신 수정본 금지어 검사를 모두 통과해야 승인 대기로 바뀌고, 아니면 사유를 보이고 막는다",Must,TC-REG-003;TC-REG-005;TC-REG-019,BE;E2E,예정,미작성,FR-014·015·017·AIR-002·004·BR-017
 AC-07,latest,인수조건,진열 요청 후 운영자 승인 전에는 장보기에 보이지 않고 행동 수집도 시작되지 않는다,Must,TC-REG-007,BE;API;E2E,예정,작성,P0. FR-017·FR-018·BR-002. qa api-tests 연결(ROC-74)
