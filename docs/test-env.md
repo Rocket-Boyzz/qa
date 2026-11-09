@@ -68,7 +68,7 @@ backend가 아직 구현하지 않은 시나리오는 건너뜁니다. backend `
 
 | 데이터 | 넣는 방법 | 내용 |
 |---|---|---|
-| 진열 중 기존 상품 | `test-data/seed.sql` | `QA 샘플 상품 A`(3,000원), `QA 샘플 상품 B`(4,500원). 둘 다 `productType = existing`, `status = listed`. 카테고리 `QA 식품 > QA 카테고리 > QA 세부 카테고리`(id 9001~9003) |
+| 진열 중 기존 상품 | `test-data/seed.sql` | `QA 샘플 상품 A`(3,000원), `QA 샘플 상품 B`(4,500원). 둘 다 `productType = existing`, `status = listed`. 카테고리 `QA 식품 > QA 카테고리 > QA 세부 카테고리`(id 9001~9003, 네이버 코드 `QA-9001`~`QA-9003`) |
 | 운영자 | `test-data/seed.sql` | 로그인 아이디 `qa_operator`, 비밀번호는 `OPERATOR_PASSWORD`(더미 기본값 `api-tests/support.py`). 운영자는 가입 API가 없어 SQL로 넣고, 비밀번호 해시는 `scripts/spring_scrypt.py`가 만든다(backend와 같은 scrypt 형식) |
 | 소비자 | 테스트가 만든다(`api-tests/support.py`의 `signup_consumer`) | 연령대·성별만 가진 계정. 아래 설명 |
 | 기업 | 테스트가 가입 API로 만든다(`POST /api/v1/companies`) | 가짜 사업자번호(숫자 10자리)와 무작위 아이디. `test_smoke.py::test_company_can_sign_up` 참고 |

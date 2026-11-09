@@ -5,10 +5,11 @@ begin;
 
 -- 카테고리: 대분류 > 카테고리 > 세부 카테고리(depth 1~3). identity 열이라 id를 직접 넣는다(OVERRIDING SYSTEM VALUE).
 -- 진짜 카테고리 적재(FR-022)와 겹치지 않게 큰 번호를 쓴다.
-insert into category (id, "parentCategoryId", depth, name) overriding system value values
-  (9001, null, 1, 'QA 식품'),
-  (9002, 9001, 2, 'QA 카테고리'),
-  (9003, 9002, 3, 'QA 세부 카테고리')
+-- "naverCategoryCode"는 NOT NULL·UNIQUE(backend V11)라 실제 네이버 코드(숫자)와 겹치지 않는 가짜 코드를 넣는다.
+insert into category (id, "parentCategoryId", depth, name, "naverCategoryCode") overriding system value values
+  (9001, null, 1, 'QA 식품', 'QA-9001'),
+  (9002, 9001, 2, 'QA 카테고리', 'QA-9002'),
+  (9003, 9002, 3, 'QA 세부 카테고리', 'QA-9003')
 on conflict (id) do nothing;
 
 -- 기존 상품의 대표 이미지(internal). 파일은 없고 행만 있다. 이미지 업로드를 확인하는 테스트는 API로 직접 올린다.
