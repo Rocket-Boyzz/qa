@@ -92,7 +92,7 @@ NFR-005,latest,비기능,상품 등록 테스트 30건 중 90% 이상 필수 항
 NFR-006,latest,비기능,"기업은 자사 상품 데이터만, 소비자는 자기 구매 내역만 조회한다",Must,TC-AUTH-007;TC-AUTH-009;TC-AUTH-010;TC-SHOP-012,BE;API,예정,작성,P0. 비인가 요청 테스트. 자사 상품 목록: TC-AUTH-010(ROC-194)
 NFR-007,latest,비기능,연령대·성별만 최소 수집하고 LLM에 개인 단위 데이터를 전달하지 않는다,Must,TC-AUTH-008;TC-AI-010;TC-AI-029,BE;DB;AI;API;FE,예정,작성,
 NFR-008,latest,비기능,상품 등록과 인사이트 생성 과정을 실행 ID로 연결한다,Must,TC-AI-012,BE;DB;AI,수동,작성,
-NFR-009,latest,비기능,요청별 비용을 기록하고 월 예산 상한에 도달하면 생성을 멈추고 AI_BUDGET_EXCEEDED를 돌려준다,Must,TC-AI-018;TC-AI-028,BE;AI;FE,예정,작성,상한 금액 미정
+NFR-009,latest,비기능,요청별 비용을 기록하고 월 예산 상한에 도달하면 생성을 멈추고 AI_BUDGET_EXCEEDED를 돌려준다,Must,TC-AI-018;TC-AI-028,AI,예정,보류,비용 기록·월 예산 상한은 지금 범위에서 제외(2026-11-09 결정). TC-AI-018 시나리오는 넣지 않음. 같은 날 재사용으로 AI 호출 줄이기(TC-AI-028)는 유지
 NFR-010,latest,비기능,대시보드는 3초 이내 표시하고 AI 인사이트는 진행 상태를 표시한다,Must,TC-DASH-015,PERF,예정,작성,JMeter
 NFR-011,latest,비기능,최소 360px 화면에서 장보기 → 가상 결제를 수행할 수 있다,Must,TC-SHOP-013,FE;E2E,예정,작성,Playwright 모바일 뷰포트
 NFR-012,latest,비기능,입력·버튼·차트에 레이블과 키보드 포커스를 제공하고 차트 수치를 텍스트로도 보인다,Must,TC-DASH-016;TC-SHOP-014,FE;E2E,예정,작성,
