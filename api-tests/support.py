@@ -140,9 +140,12 @@ def operator_token() -> str:
     return response.json()["accessToken"]
 
 
-def create_draft(company_token: str) -> dict:
-    """상품 등록 건 하나를 만들고 대표 이미지 업로드, 수정본 저장까지 끝낸다. 진열 요청 직전 상태이며 {id, name}을 돌려준다."""
-    created = api("POST", "/product-drafts", token=company_token, json={"entryPath": "direct"})
+def create_draft(company_token: str, entry_path: str = "direct", **revision_overrides) -> dict:
+    """상품 등록 건 하나를 만들고 대표 이미지 업로드, 수정본 저장까지 끝낸다. 진열 요청 직전 상태이며 {id, name, price}를 돌려준다.
+
+    revision_overrides는 수정본 필드를 바꾼다(예: 아이디어 분석 경로에서 기업이 고친 categoryId·description).
+    """
+    created = api("POST", "/product-drafts", token=company_token, json={"entryPath": entry_path})
     assert created.status_code == 201, created.text
     draft_id = created.json()["id"]
     image = api("POST", "/product-images", token=company_token, files={"file": ("qa.png", TINY_PNG, "image/png")})
@@ -158,6 +161,7 @@ def create_draft(company_token: str) -> dict:
         "description": "QA 테스트용 사과 상품 설명",
         "keywords": ["사과"],
         "mainProductImageId": image.json()["id"],
+        **revision_overrides,
     }
     saved = api("POST", f"/product-drafts/{draft_id}/revisions", token=company_token, json=revision)
     assert saved.status_code == 201, saved.text

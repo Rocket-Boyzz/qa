@@ -29,7 +29,10 @@ services:
       context: ${SRC_DIR:-..}/ai
       # Dockerfile이 빌드 컨텍스트 밖(infra)에 있다. 같은 이름의 .dockerignore도 Dockerfile 옆의 것을 쓴다.
       dockerfile: ../infra/docker/ai.Dockerfile
-    # OPENAI_API_KEY를 일부러 넘기지 않는다. ai 서버에 LLM mock 스위치가 아직 없어서, 실제 LLM 호출이 생기면 키가 없어 실패하게 둔다.
+    # OPENAI_API_KEY를 일부러 넘기지 않는다. 대신 LLM mock(ai ROC-243)을 켜서 인사이트·1차 분석·설명 초안이 LLM 없이 끝나게 한다.
+    # mock은 입력 집계를 그대로 인용한 고정 형식 응답이라 문장 품질은 보지 않고 흐름 연결만 본다(TC-FLOW-001·002).
+    environment:
+      LLM_MODE: mock
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
@@ -53,7 +56,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:-qa-test-only-jwt-secret-0123456789abcdef}
       # 소셜 로그인 키(KAKAO_*·NAVER_*·GOOGLE_*)와 OAUTH_ALLOWED_REDIRECT_URIS는 넣지 않는다. 비우면 제공자 호출이 일어나지 않고
       # 소셜 로그인은 400 UNSUPPORTED_PROVIDER다. 소비자 토큰은 가입용 토큰을 직접 서명해 얻는다(docs/test-env.md).
-      # AI 서버 주소. ai는 OPENAI_API_KEY가 없어 작업을 접수(202)만 하고 LLM 호출은 실패한다(TC-AUTH-009가 작업을 만드는 데만 쓴다).
+      # AI 서버 주소. ai는 LLM mock(LLM_MODE=mock)으로 실제 LLM 없이 작업을 끝낸다(TC-AUTH-009·TC-FLOW-001·002).
       # AI_SERVICE_TOKEN은 양쪽 다 비워 서비스 토큰 검증을 하지 않는다. 네이버 트렌드 API 키는 넣지 않는다.
       AI_BASE_URL: http://ai:8000
       STORAGE_TYPE: local
