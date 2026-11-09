@@ -1,11 +1,240 @@
 Feature: 진열 요청과 운영자 승인
   기업은 최신 수정본의 최신 내용 검사가 pass일 때만 진열 요청할 수 있다.
   테스트 상품은 운영자가 승인하기 전까지 장보기에 보이지 않고 행동 이벤트도 받지 않는다.
-  근거: ADR-006, ADR-017, 데이터 스키마(productDraft·productRevision·productCheck·productReview)
+  기업은 진열 중인 상품을 고칠 수 없고, 승인 없이 내릴 수 있다.
+  근거: ADR-006, ADR-017, 데이터 스키마(productDraft·productRevision·productCheck·productReview·categoryPriceStat)
 
   Background:
     Given 기업 K 계정으로 로그인해 있고
     And 기업 K의 테스트 상품 등록 건 D1이 있다
+
+  # 설계 기법: 동등 분할 (진입 경로 2가지)
+  @TC-REG-015 @P1 @FR-008 @AC-02 @FE
+  Scenario Outline: 고른 진입 경로에 따라 첫 입력 화면이 다르다
+    Given 기업 K가 상품 등록 시작 화면에 있고
+    When 기업 K가 "<진입 경로>"를 고르면
+    Then <첫 화면>이 보인다
+
+    Examples:
+      | 진입 경로              | 첫 화면              |
+      | 아이디어 분석부터      | 한 줄 소개 입력 화면 |
+      | 상품 페이지 바로 만들기 | 상품 페이지 작성 화면 |
+
+  @TC-REG-015 @P1 @FR-008 @AC-02 @FE @E2E
+  Scenario: 상품 페이지 바로 만들기는 1차 분석 없이 상품 페이지 작성으로 간다
+    Given 기업 K가 상품 등록 시작 화면에 있고
+    When 기업 K가 "상품 페이지 바로 만들기"를 고르면
+    Then 상품 페이지 작성 화면이 보이고
+    And 1차 분석 결과는 보이지 않는다
+
+  # 설계 기법: 기대값 재계산 (표본 5개의 100g당 가격 → 중앙값·25%·75% 분위수)
+  # 메모: 요구사항 원문은 "평균가·참고 범위"인데 backend는 100g(ml)당 중앙값과 25%~75% 분위수로 계산한다
+  #       (methodVersion v1-per100-median-iqr, backend ADR 2026-11-03-category-price-stats). 원문 표현을 고칠지 팀 확인 필요
+  @TC-REG-001 @P0 @FR-007 @AC-03 @BE @DB
+  Scenario: 가격 참고 정보는 같은 세부 카테고리 기존 상품 가격으로 다시 계산한 값과 같다
+    Given 세부 카테고리 C에 진열 중인 기존 상품의 100g당 가격이 1000원, 2000원, 3000원, 4000원, 5000원이고
+    When 기업 K가 C의 가격 참고 정보를 조회하면
+    Then 가격 참고 정보 상태는 ok이고
+    And 산출 상품 수는 5개다
+    And 100g당 중앙값은 3000원이다
+    And 참고 범위는 100g당 2000원부터 4000원까지다
+    And 응답에 계산 시각이 있다
+
+  @TC-REG-001 @P0 @FR-007 @AC-03 @FE
+  Scenario: 가격 참고 정보는 산출 상품 수·비교 기준·기준 시각과 함께 보인다
+    Given 가격 참고 정보가 100g당 중앙값 3000원, 참고 범위 2000원~4000원, 산출 상품 수 12개로 와 있고
+    When 기업 K가 가격 참고 정보를 보면
+    Then 100g당 중앙값과 참고 범위가 보이고
+    And 산출 상품 수 12개, 비교 기준(같은 세부 카테고리 기존 상품), 기준 시각이 함께 보인다
+
+  # 설계 기법: 경계값 (표본 5개 이상이면 ok)
+  # 메모: 표본 기준 5개는 backend 구현값(MIN_SAMPLE_COUNT). 요구사항 원문은 기준 미정(MVP 8장)
+  @TC-REG-002 @P0 @FR-007 @BE
+  Scenario Outline: 기존 상품이 5개 미만이면 가격을 만들지 않고 산출 불가로 알린다
+    Given 세부 카테고리 C에 진열 중인 기존 상품이 <상품 수>개이고
+    When 기업 K가 C의 가격 참고 정보를 조회하면
+    Then 가격 참고 정보 상태는 <상태>이고
+    And 산출 상품 수는 <상품 수>개다
+    And 100g당 중앙값과 참고 범위는 <가격 값>
+
+    Examples:
+      | 상품 수 | 상태         | 가격 값     |
+      | 0       | insufficient | 비어 있다   |
+      | 4       | insufficient | 비어 있다   |
+      | 5       | ok           | 채워져 있다 |
+
+  # 설계 기법: 동등 분할 (표본에 넣지 않는 상품)
+  @TC-REG-002 @P0 @FR-007 @BE
+  Scenario Outline: 테스트 상품과 내린 상품은 가격 참고 표본에 넣지 않는다
+    Given 세부 카테고리 C에 진열 중인 기존 상품이 5개이고
+    And C에 <표본 밖 상품>이 1개 더 있다
+    When 기업 K가 C의 가격 참고 정보를 조회하면
+    Then 산출 상품 수는 5개다
+
+    Examples:
+      | 표본 밖 상품            |
+      | 진열 중인 테스트 상품   |
+      | 내린 기존 상품          |
+
+  @TC-REG-002 @P0 @FR-007 @FE
+  Scenario: 가격 참고 정보를 산출할 수 없으면 가격 대신 산출 불가 안내가 보인다
+    Given 가격 참고 정보가 산출 불가, 산출 상품 수 4개로 와 있고
+    When 기업 K가 가격 참고 정보를 보면
+    Then 산출할 수 없다는 안내와 산출 상품 수 4개가 보이고
+    And 100g당 가격은 보이지 않는다
+
+  @TC-REG-016 @P0 @BR-015 @AC-03 @BE
+  Scenario: 가격 참고 정보를 조회해도 저장된 테스트 가격은 바뀌지 않는다
+    Given D1의 최신 수정본 테스트 가격이 1500원이고
+    And D1 카테고리의 100g당 중앙값이 3000원이다
+    When 기업 K가 D1 카테고리의 가격 참고 정보를 조회하면
+    Then D1의 최신 수정본 테스트 가격은 1500원이다
+
+  @TC-REG-016 @P0 @BR-015 @AC-03 @FE
+  Scenario Outline: 가격 참고 정보가 보여도 테스트 가격 칸은 기업이 입력한 값 그대로다
+    Given 상품 페이지 작성 화면의 테스트 가격 칸이 <입력한 가격>이고
+    When 가격 참고 정보가 100g당 중앙값 3000원으로 보이면
+    Then 테스트 가격 칸은 <입력한 가격> 그대로다
+
+    Examples:
+      | 입력한 가격 |
+      | 비어 있음   |
+      | 1500원      |
+
+  # 설계 기법: 동등 분할 (필수 항목마다 하나씩 비움)
+  # 메모: FR-014는 상품명·카테고리·테스트 가격·용량/구성·상품 설명 5개인데 backend는 전체 중량·핵심 특징·대표 이미지도 필수로 본다
+  #       (ProductInputRules, ROC-172·180). 대표 이미지는 TC-REG-019. 전체 중량·핵심 특징을 요구사항에 넣을지 팀 확인 필요
+  @TC-REG-003 @P0 @FR-014 @AC-06 @BE
+  Scenario Outline: 필수 항목이 빠진 상품 정보는 저장하지 않고 빠진 항목을 알려 준다
+    Given D1에 저장할 상품 정보에서 <빠진 항목>이 비어 있고
+    When 기업 K가 D1의 상품 정보를 저장하면
+    Then 상품 정보 저장은 거부되고
+    And 오류 코드는 REQUIRED_FIELD_MISSING이다
+    And 응답의 빠진 항목에 <빠진 항목>이 있다
+
+    Examples:
+      | 빠진 항목   |
+      | 상품명      |
+      | 카테고리    |
+      | 테스트 가격 |
+      | 용량/구성   |
+      | 상품 설명   |
+
+  @TC-REG-003 @P0 @FR-014 @AC-06 @BE
+  Scenario: 저장한 상품 정보가 없는 등록 건은 진열 요청할 수 없다
+    Given D1에 저장한 상품 정보가 없고
+    When 기업 K가 D1의 진열을 요청하면
+    Then 진열 요청은 거부됨이다
+
+  @TC-REG-004 @P1 @FR-014 @FE
+  Scenario Outline: 필수 항목이 비어 있으면 그 칸에 안내가 보이고 최종 미리보기로 넘어가지 않는다
+    Given 상품 페이지 작성 화면에서 <빠진 항목>을 비워 두었고
+    When 기업 K가 최종 미리보기로 넘어가려 하면
+    Then <빠진 항목> 칸에 입력 안내가 보이고
+    And 최종 미리보기 화면은 보이지 않는다
+
+    Examples:
+      | 빠진 항목   |
+      | 상품명      |
+      | 카테고리    |
+      | 테스트 가격 |
+      | 용량/구성   |
+      | 상품 설명   |
+
+  @TC-REG-017 @P1 @FR-015 @FE
+  Scenario: 대표 이미지를 올리면 미리보기로 보인다
+    Given 기업 K가 상품 페이지 작성 화면에 있고
+    When 기업 K가 png 대표 이미지를 올리면
+    Then 올린 대표 이미지가 미리보기로 보인다
+
+  # 설계 기법: 동등 분할 (허용 형식 / 허용하지 않는 형식). 형식은 확장자가 아니라 파일 내용으로 판별한다(backend ImageFormat)
+  @TC-REG-018 @P1 @FR-015 @BE
+  Scenario Outline: 허용한 형식의 이미지는 저장한다
+    When 기업 K가 <형식> 이미지를 올리면
+    Then 이미지는 저장된다
+
+    Examples:
+      | 형식 |
+      | jpeg |
+      | png  |
+      | webp |
+
+  @TC-REG-018 @P1 @FR-015 @BE
+  Scenario Outline: 허용하지 않는 형식의 파일은 저장하지 않는다
+    When 기업 K가 <파일>을 올리면
+    Then 이미지는 UNSUPPORTED_IMAGE_TYPE으로 거부된다
+
+    Examples:
+      | 파일                         |
+      | gif 이미지                   |
+      | 확장자만 .png인 텍스트 파일 |
+
+  # 설계 기법: 경계값 (최대 크기)
+  # 메모: 최대 크기는 요구사항에서 미정(S-17). 5MB는 backend 기본값(rocket.product-image.max-bytes). 확정되면 Examples를 고친다
+  @TC-REG-018 @P1 @FR-015 @BE
+  Scenario Outline: 최대 크기를 넘는 이미지는 저장하지 않는다
+    When 기업 K가 <크기> png 이미지를 올리면
+    Then 이미지는 <결과>
+
+    Examples:
+      | 크기          | 결과                       |
+      | 5242880바이트 | 저장된다                   |
+      | 5242881바이트 | IMAGE_TOO_LARGE로 거부된다 |
+
+  # 설계 기법: 결정 테이블 (필수값 O · 대표 이미지 X → 진열 요청 불가)
+  @TC-REG-019 @P0 @FR-015 @BR-017 @AC-06 @BE
+  Scenario: 대표 이미지가 없으면 상품 정보를 저장하지 않고 빠진 항목으로 알려 준다
+    Given D1에 저장할 상품 정보에서 대표 이미지가 비어 있고
+    When 기업 K가 D1의 상품 정보를 저장하면
+    Then 상품 정보 저장은 거부되고
+    And 오류 코드는 REQUIRED_FIELD_MISSING이다
+    And 응답의 빠진 항목에 대표 이미지가 있다
+
+  # 메모: 다른 기업이 올린 이미지를 대표 이미지로 저장하는 경우. backend는 저장 때 400 INVALID_INPUT, 진열 요청 때 REQUIRED_FIELD_MISSING으로 막는다
+  @TC-REG-019 @P0 @BR-017 @BE
+  Scenario: 다른 기업이 올린 이미지는 대표 이미지로 저장할 수 없다
+    Given 기업 M이 올린 이미지 I2가 있고
+    And D1에 저장할 상품 정보의 대표 이미지가 I2이다
+    When 기업 K가 D1의 상품 정보를 저장하면
+    Then 상품 정보 저장은 거부되고
+    And 오류 코드는 INVALID_INPUT이다
+
+  @TC-REG-019 @P0 @FR-015 @BR-017 @AC-06 @FE @E2E
+  Scenario: 대표 이미지를 올리지 않으면 최종 미리보기로 넘어가지 않는다
+    Given 상품 페이지 작성 화면에서 대표 이미지를 비워 두었고
+    When 기업 K가 최종 미리보기로 넘어가려 하면
+    Then 대표 이미지 칸에 입력 안내가 보이고
+    And 최종 미리보기 화면은 보이지 않는다
+
+  @TC-REG-020 @P0 @FR-019 @AC-05 @FE
+  Scenario Outline: 두 진입 경로 모두 최종 미리보기에 입력한 상품 정보가 그대로 보인다
+    Given 기업 K가 "<진입 경로>"로 상품 페이지를 작성했고
+    When 기업 K가 최종 미리보기를 열면
+    Then 상품명·테스트 가격·용량/구성·상품 설명·대표 이미지가 입력한 값 그대로 보인다
+
+    Examples:
+      | 진입 경로              |
+      | 아이디어 분석부터      |
+      | 상품 페이지 바로 만들기 |
+
+  @TC-REG-020 @P0 @FR-019 @AC-05 @FE @E2E
+  Scenario: 고친 상품 정보가 최종 미리보기에 반영된다
+    Given 상품 페이지 작성 화면에서 상품명을 "구운 김 스낵"에서 "구운 김 칩"으로 고쳤고
+    When 기업 K가 최종 미리보기를 열면
+    Then 상품명은 "구운 김 칩"으로 보인다
+
+  # 메모: BR-013(낱개 상품만)은 묶음 여부를 자동으로 막는 검사가 없고 운영자 승인 때 확인한다(RTM). 화면에 묶음·옵션 입력이 없는지만 확인한다
+  @TC-REG-021 @P1 @BR-013 @BR-014 @FE
+  Scenario: 상품 페이지 작성 화면에 선택 옵션과 묶음 구성 입력 칸이 없다
+    When 기업 K가 상품 페이지 작성 화면을 열면
+    Then 맛·색상 같은 선택 옵션 입력 칸은 보이지 않고
+    And 묶음·구성 상품 추가 칸은 보이지 않는다
+
+  @TC-REG-021 @P1 @BR-014 @FE
+  Scenario: 장보기 상품 상세에 선택 옵션이 없다
+    Given D1의 상태가 approved이고
+    When 소비자가 D1 상품의 상세 화면에 들어가면
+    Then 맛·색상 같은 선택 옵션은 보이지 않는다
 
   # 설계 기법: 결정 테이블 (최신 수정본의 최신 검사 결과)
   # 메모: 금지어(브랜드명·상표) 목록과 관리 위치는 미정(S-10). 예시는 요구사항 문서의 금지어를 쓴다
@@ -53,3 +282,187 @@ Feature: 진열 요청과 운영자 승인
     Given D1의 상태가 pending이고
     When 소비자가 D1 상품의 상세 조회 이벤트를 보내면
     Then D1 상품으로 저장된 이벤트는 0건이다
+
+  # 메모: 금지어(브랜드명·상표) 목록과 관리 위치는 미정(S-10). 예시는 요구사항 문서의 금지어를 쓴다
+  @TC-REG-005 @P0 @AIR-004 @AC-06 @BE
+  Scenario: 진열 요청이 금지어 검사에 걸리면 걸린 표현을 알려 준다
+    Given D1의 최신 수정본 소개문에 "신라면보다 맛있는"이 들어가 있고
+    When 기업 K가 D1의 진열을 요청하면
+    Then 진열 요청은 거부됨이다
+    And 오류 코드는 CONTENT_CHECK_FAILED이다
+    And 응답의 걸린 표현에 "신라면"이 있다
+
+  # 설계 기법: 상태 전이 (검사 fail → 수정본 저장 → 재검사 pass → pending)
+  @TC-REG-005 @P0 @AIR-004 @AC-06 @BE
+  Scenario: 걸린 표현을 뺀 수정본을 저장하면 다시 검사해 진열 요청이 접수된다
+    Given D1의 첫 번째 수정본 소개문에 "신라면보다 맛있는"이 들어가 내용 검사에 실패했고
+    And 기업 K가 그 표현을 뺀 두 번째 수정본을 저장했고
+    When 기업 K가 D1의 진열을 요청하면
+    Then 진열 요청은 접수됨이다
+    And D1의 상태는 pending이다
+
+  @TC-REG-005 @P0 @AIR-004 @AC-06 @FE @E2E
+  Scenario: 금지어가 들어간 상품은 진열 요청 때 걸린 표현이 보이고 요청 완료로 넘어가지 않는다
+    Given 기업 K가 소개문에 "신라면보다 맛있는"을 넣은 상품 페이지로 최종 미리보기까지 왔고
+    When 기업 K가 진열을 요청하면
+    Then 걸린 표현 "신라면"이 보이고
+    And 진열 요청 완료 화면은 보이지 않는다
+
+  @TC-REG-008 @P0 @FR-018 @BE
+  Scenario: 운영자가 승인하면 심사받은 수정본 내용 그대로 진열 상품이 만들어진다
+    Given D1의 상태가 pending이고
+    And D1의 심사 대상 수정본 상품명은 "구운 김 스낵", 테스트 가격은 1500원이다
+    When 운영자가 D1의 진열 요청을 승인하면
+    Then D1의 상태는 approved이고
+    And D1 상품은 진열 중이며 상품명은 "구운 김 스낵", 가격은 1500원이다
+
+  # 메모: 승인 전 이벤트 거부는 TC-REG-007. 진열된 뒤에는 받아야 수집이 시작된 것이다
+  @TC-REG-008 @P0 @FR-018 @BE
+  Scenario: 진열된 테스트 상품의 행동 이벤트는 저장한다
+    Given D1의 상태가 approved이고
+    When 소비자가 D1 상품의 상세 조회 이벤트를 보내면
+    Then 그 이벤트가 D1 상품으로 1건 저장된다
+
+  # 메모: 브랜드명은 기업 이름과 실제 상표를 뜻한다. 상품명·소개문 속 실제 상표는 금지어 검사(TC-REG-005·006)가 막는다
+  @TC-REG-008 @P0 @BR-003 @BE
+  Scenario: 진열된 테스트 상품의 장보기 응답에는 기업 이름이 없다
+    Given D1의 상태가 approved이고
+    When 소비자가 D1 상품의 상세를 조회하면
+    Then 응답에 기업 K의 이름이 없다
+
+  @TC-REG-008 @P0 @FR-018 @BR-003 @FE @E2E
+  Scenario: 진열된 테스트 상품의 상세 화면에 기업 이름이 보이지 않는다
+    Given D1의 상태가 approved이고
+    When 소비자가 D1 상품의 상세 화면에 들어가면
+    Then D1 상품이 보이고
+    And 기업 K의 이름은 보이지 않는다
+
+  # 설계 기법: 경계값 (반려 사유 1-500자, 앞뒤 공백을 지운 길이)
+  # 메모: 500자는 backend 구현값(ADR 2026-11-02 product-review-reject-resubmit). 글자 수는 코드 포인트로 센다
+  @TC-REG-009 @P1 @QA-01 @BE
+  Scenario Outline: 반려 사유가 비었거나 너무 길면 반려할 수 없다
+    Given D1의 상태가 pending이고
+    When 운영자가 사유 <사유>로 D1의 진열 요청을 반려하면
+    Then 반려는 거부되고
+    And 오류 코드는 <오류 코드>이다
+    And D1의 상태는 pending이다
+
+    Examples:
+      | 사유      | 오류 코드       |
+      | 빈 값     | REASON_REQUIRED |
+      | 공백 3칸  | REASON_REQUIRED |
+      | 501자     | INVALID_INPUT   |
+
+  @TC-REG-009 @P1 @QA-01 @BE @DB
+  Scenario: 반려 사유는 앞뒤 공백을 지워 기업에게 그대로 전달된다
+    Given D1의 상태가 pending이고
+    When 운영자가 사유 "  상품명에 실제 상표가 들어 있어요  "로 D1의 진열 요청을 반려하면
+    Then D1의 상태는 rejected이고
+    And 기업 K가 조회한 D1의 반려 사유는 "상품명에 실제 상표가 들어 있어요"다
+
+  @TC-REG-009 @P1 @QA-01 @BE
+  Scenario: 반려 사유가 500자면 반려된다
+    Given D1의 상태가 pending이고
+    When 운영자가 사유 500자로 D1의 진열 요청을 반려하면
+    Then D1의 상태는 rejected이다
+
+  @TC-REG-009 @P1 @QA-01 @FE @E2E
+  Scenario: 반려된 등록 건을 열면 반려 사유가 보인다
+    Given D1이 사유 "상품명에 실제 상표가 들어 있어요"로 반려되었고
+    When 기업 K가 D1의 반려 수정 화면에 들어가면
+    Then 반려 사유 "상품명에 실제 상표가 들어 있어요"가 보인다
+
+  # 설계 기법: 상태 전이 (rejected → 수정본 저장 → pending / 수정 없이 재요청 불가)
+  @TC-REG-010 @P1 @QA-01 @BE @DB
+  Scenario Outline: 반려된 등록 건은 수정본을 새로 저장해야 다시 진열 요청할 수 있다
+    Given D1이 반려되었고
+    And 기업 K가 반려 뒤 D1의 수정본을 <수정 여부>
+    When 기업 K가 D1의 진열을 요청하면
+    Then 진열 요청은 <요청 결과>이다
+
+    Examples:
+      | 수정 여부           | 요청 결과 |
+      | 새로 저장했다       | 접수됨    |
+      | 저장하지 않았다     | 거부됨    |
+
+  @TC-REG-010 @P1 @QA-01 @FE @E2E
+  Scenario: 반려 사유를 보고 고쳐 다시 요청하면 승인 대기로 바뀐다
+    Given D1이 사유 "상품명에 실제 상표가 들어 있어요"로 반려되었고
+    And 기업 K가 D1의 반려 수정 화면에서 상품명을 고쳤고
+    When 기업 K가 D1의 진열을 다시 요청하면
+    Then 진열 요청 완료 화면이 보이고
+    And 상품 관리 목록에서 D1은 승인 대기로 보인다
+
+  @TC-REG-011 @P1 @QA-02 @BE
+  Scenario: 승인 대기 중인 등록 건은 다시 진열 요청할 수 없다
+    Given D1의 상태가 pending이고
+    When 기업 K가 새 Idempotency-Key로 D1의 진열을 요청하면
+    Then 진열 요청은 거부됨이다
+    And 오류 코드는 REVIEW_ALREADY_PENDING이다
+
+  @TC-REG-011 @P1 @QA-02 @BE @DB
+  Scenario: 같은 Idempotency-Key로 진열 요청을 두 번 보내도 심사 대기는 1건만 생긴다
+    Given D1이 진열 요청할 수 있는 상태이고
+    When 기업 K가 같은 Idempotency-Key로 D1의 진열을 두 번 요청하면
+    Then 두 응답은 같은 심사 ID를 돌려주고
+    And D1의 승인 대기 심사는 1건이다
+
+  @TC-REG-012 @P1 @BR-018 @BE @DB
+  Scenario: 진열 중인 등록 건은 상품 정보를 고칠 수 없다
+    Given D1의 상태가 approved이고
+    When 기업 K가 D1의 상품 정보를 저장하면
+    Then 상품 정보 저장은 거부되고
+    And 오류 코드는 PRODUCT_LISTED이다
+    And D1 상품의 상품명과 가격은 승인 때 그대로다
+
+  @TC-REG-012 @P1 @BR-018 @BE
+  Scenario: 진열 중인 등록 건은 다시 진열 요청할 수 없다
+    Given D1의 상태가 approved이고
+    When 기업 K가 새 Idempotency-Key로 D1의 진열을 요청하면
+    Then 진열 요청은 거부됨이다
+    And 오류 코드는 PRODUCT_LISTED이다
+
+  @TC-REG-013 @P0 @FR-048 @BE
+  Scenario: 기업은 운영자 승인 없이 자사 상품을 내릴 수 있다
+    Given D1의 상태가 approved이고
+    When 기업 K가 D1 상품을 내리면
+    Then D1 상품의 상태는 hidden이다
+
+  @TC-REG-013 @P0 @FR-048 @BE
+  Scenario: 다른 기업의 상품은 내릴 수 없다
+    Given D1의 상태가 approved이고
+    When 기업 M이 D1 상품을 내리면
+    Then 상품 내리기는 거부되고
+    And 오류 코드는 FORBIDDEN_COMPANY이다
+    And D1 상품은 진열 중이다
+
+  # 설계 기법: 동등 분할 (소비자가 상품을 찾는 경로 3가지)
+  @TC-REG-013 @P0 @FR-048 @BE
+  Scenario Outline: 내린 상품은 장보기 목록·검색·상세에 나오지 않는다
+    Given 기업 K가 진열 중이던 D1 상품을 내렸고
+    When 소비자가 <조회>
+    Then <결과>
+
+    Examples:
+      | 조회                                    | 결과                       |
+      | 장보기 목록을 조회하면                  | D1 상품은 목록에 없다      |
+      | D1 상품명으로 검색하면                  | D1 상품은 검색 결과에 없다 |
+      | D1 상품의 상세를 조회하면               | 응답 상태 코드는 404다     |
+
+  @TC-REG-013 @P0 @FR-048 @FE @E2E
+  Scenario: 기업이 상품을 내리면 장보기에서 사라진다
+    Given 기업 K가 진열 중이던 D1 상품을 내렸고
+    When 소비자가 장보기에 들어가면
+    Then D1 상품은 보이지 않는다
+
+  @TC-REG-014 @P0 @FR-048 @BE @API
+  Scenario: 내린 상품에 대한 새 행동 이벤트는 저장하지 않는다
+    Given 기업 K가 진열 중이던 D1 상품을 내렸고
+    When 소비자가 D1 상품의 상세 조회 이벤트를 보내면
+    Then D1 상품으로 저장된 이벤트는 0건이다
+
+  @TC-REG-014 @P0 @FR-048 @BE @DB
+  Scenario: 상품을 내려도 내리기 전 행동 이벤트는 남아 있다
+    Given D1 상품에 내리기 전 상세 조회 이벤트가 3건 있고
+    When 기업 K가 D1 상품을 내리면
+    Then D1 상품의 내리기 전 이벤트 3건은 그대로 남아 있다
