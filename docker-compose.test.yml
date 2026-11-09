@@ -53,7 +53,9 @@ services:
       JWT_SECRET: ${JWT_SECRET:-qa-test-only-jwt-secret-0123456789abcdef}
       # 소셜 로그인 키(KAKAO_*·NAVER_*·GOOGLE_*)와 OAUTH_ALLOWED_REDIRECT_URIS는 넣지 않는다. 비우면 제공자 호출이 일어나지 않고
       # 소셜 로그인은 400 UNSUPPORTED_PROVIDER다. 소비자 토큰은 가입용 토큰을 직접 서명해 얻는다(docs/test-env.md).
-      # backend의 AI 서버 주소 환경변수·네이버 트렌드 API 키는 backend 코드에 아직 없다. 생기면 여기에 추가한다.
+      # AI 서버 주소. ai는 OPENAI_API_KEY가 없어 작업을 접수(202)만 하고 LLM 호출은 실패한다(TC-AUTH-009가 작업을 만드는 데만 쓴다).
+      # AI_SERVICE_TOKEN은 양쪽 다 비워 서비스 토큰 검증을 하지 않는다. 네이버 트렌드 API 키는 넣지 않는다.
+      AI_BASE_URL: http://ai:8000
       STORAGE_TYPE: local
       # 컨테이너 사용자(app)는 /app에 쓸 수 없어 기본 폴더(./build/local-storage)에는 이미지를 저장하지 못한다.
       ROCKET_STORAGE_LOCAL_DIR: /tmp/local-storage
