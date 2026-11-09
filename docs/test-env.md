@@ -94,7 +94,7 @@ SQL로 `consumer` 행을 직접 넣고 accessToken을 서명하는 방법도 있
 | 소셜 로그인(카카오·네이버·구글) | backend가 제공자 서버를 호출한다 | `*_CLIENT_ID/SECRET`을 넣지 않는다. 비우면 호출 없이 400 `UNSUPPORTED_PROVIDER` |
 | 이미지 저장소(S3) | | `STORAGE_TYPE=local`, 저장 폴더를 `/tmp/local-storage`로 둔다(컨테이너 사용자가 `/app`에 쓸 수 없어서) |
 
-backend가 AI 서버를 부르는 코드와 주소 환경변수도 아직 없습니다(infra `docs/deploy-dev.md` "아직 하지 않은 것"). 생기면 `docker-compose.test.yml`의 backend `environment`에 `http://ai:8000`을 넣습니다. 지금은 ai를 띄워 헬스체크만 확인합니다.
+backend는 `AI_BASE_URL=http://ai:8000`으로 ai 컨테이너를 부릅니다(`docker-compose.test.yml`). `AI_SERVICE_TOKEN`은 양쪽 다 비워 서비스 토큰 검증을 하지 않습니다. ai는 `OPENAI_API_KEY`가 없어 작업을 접수(202)만 하고 LLM 호출은 실패하므로, 테스트는 접수·권한까지만 봅니다(TC-AUTH-009). "AI 서버에 요청이 가지 않는다"는 ai 컨테이너 접근 로그의 `POST /ai/v1/insights` 줄 수로 확인합니다(컨테이너 이름 `naeil-qa-ai-1`, 바꾸려면 `AI_CONTAINER`).
 
 ## GitHub Actions
 
@@ -124,7 +124,6 @@ backend가 AI 서버를 부르는 코드와 주소 환경변수도 아직 없습
 ## 후속
 
 - E2E 연결 코드 추가(TC-DASH-004 15% 화면, TC-REG-007 장보기 숨김. frontend 구현 후)
-- backend → ai 주소 환경변수가 생기면 compose에 추가
 - ai·backend에 외부 호출 mock 스위치가 생기면 compose에 반영
 - 빌드 시간이 길면 Docker 빌드 캐시(`type=gha`) 또는 ECR pull로 전환
 - 정기 실행(`schedule`)·병합 시 자동 실행(`repository_dispatch`)은 환경이 안정된 뒤에(test-plan 7장)
