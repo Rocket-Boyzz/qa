@@ -16,10 +16,10 @@ BACKEND_FEATURES_DIR = Path(
     os.environ.get("BACKEND_FEATURES_DIR") or Path(__file__).resolve().parents[2] / "backend/src/test/resources/features"
 )
 
-# backend에 기능이 아직 없어 실행할 수 없는 qa 전용 시나리오(이름 → 이유). 건너뛴다. 기능이 생기면 step을 연결하고 여기서 지운다.
+# 기능이나 테스트 환경(LLM mock 등)이 없어 아직 실행할 수 없는 qa 전용 시나리오(이름 → 이유). 건너뛴다. 실행할 수 있게 되면 step을 연결하고 여기서 지운다.
 QA_PENDING = {
-    "직접 입력으로 등록한 상품의 AI 리포트는 대시보드와 같은 수치를 근거로 쓴다": "backend AI 인사이트 API 없음(ROC-94 등)",
-    "아이디어 분석으로 등록한 상품도 승인 뒤 장보기와 대시보드까지 이어진다": "AI 등록 도우미 3주차(ROC-86~89)",
+    "직접 입력으로 등록한 상품의 AI 리포트는 대시보드와 같은 수치를 근거로 쓴다": "테스트 환경에 LLM 키·mock 스위치가 없어 리포트가 만들어지지 않음(backend 인사이트 API는 ROC-203으로 생김)",
+    "아이디어 분석으로 등록한 상품도 승인 뒤 장보기와 대시보드까지 이어진다": "1차 분석이 LLM을 불러 테스트 환경에서 결과를 받지 못함(backend /idea-analyses는 있음, LLM mock 필요)",
 }
 
 

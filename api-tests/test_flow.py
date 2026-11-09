@@ -2,7 +2,8 @@
 
 .feature 원본을 복사하지 않고 그대로 읽는다(ADR-024). 전부 API로 한다(DB 쓰기 없음): 기업 가입, 등록 건·수정본(직접 입력 경로), 진열 요청,
 운영자 승인, 장보기 목록 확인, 조회 이벤트(POST /events), 가상 주문(POST /virtual-orders), metrics 조회.
-② AI 리포트와 ③ 아이디어 분석 경로는 backend에 기능이 없어 conftest의 QA_PENDING으로 건너뛴다(step은 기능이 생기면 만든다).
+② AI 리포트와 ③ 아이디어 분석 경로는 backend API는 있지만 테스트 환경에 LLM 키·mock 스위치가 없어 결과가 나오지 않으므로 conftest의 QA_PENDING으로
+건너뛴다(step은 ai에 LLM mock이 생기면 만든다).
 """
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
