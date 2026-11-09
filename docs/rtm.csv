@@ -8,7 +8,7 @@ FR-006,latest,기능,분류 에이전트는 서비스 카테고리 중 하나로
 FR-007,latest,기능,서버가 같은 세부 카테고리 기존 상품 가격으로 100g(ml)당 중앙값·참고 범위를 계산하고 산출 상품 수·비교 기준·갱신 시점을 표시한다,Must,TC-REG-001;TC-REG-002,BE;DB;FE,예정,작성,"AI가 가격을 만들거나 확정하지 않음. 표본 5개 미만이면 산출 불가 표시. 원문 ""평균가""는 100g(ml)당 중앙값, 참고 범위는 25~75% 분위수로 결정(2026-11-09 확인)"
 BR-015,latest,업무규칙,가격 참고 정보가 기업이 정한 테스트 가격을 자동으로 대체하지 않는다,Must,TC-REG-016,BE;FE,예정,작성,최종 테스트 가격은 기업이 확정
 FR-009,latest,기능,트렌드 에이전트가 한 줄 소개에서 상품·특징 키워드를 추출하고 사용한 키워드를 결과에 표시한다,Must,TC-AIREG-004,AI;FE,예정,작성,키워드 1-3개(AI API 명세)
-FR-010,latest,기능,네이버 키워드별 트렌드로 쇼핑 분야·기간의 상대 클릭 추이를 조회하고 키워드·기간·출처·추이를 표시한다,Must,TC-AIREG-005;TC-AIREG-006,AI;API;FE,예정,작성,naverCategoryCode 없으면 NO_CATEGORY_CODE. 주별 지수 weekly(ai #77, ROC-88)
+FR-010,latest,기능,네이버 키워드별 트렌드로 쇼핑 분야·기간의 상대 클릭 추이를 조회하고 키워드·기간·출처·추이를 표시한다,Must,TC-AIREG-005;TC-AIREG-006,AI;API;FE,예정,작성,naverCategoryCode 없으면 NO_CATEGORY_CODE. 주별 지수 weekly(ai #77·ROC-88)
 FR-011,latest,기능,성별 상대 클릭 관심도·추이를 표시하고 실제 구매자 비율·구매력으로 표현하지 않는다,Must,TC-AIREG-017,AI;FE,예정,작성,
 FR-012,latest,기능,연령대별 상대 클릭 관심도·추이를 표시하고 실제 구매자 분포로 표현하지 않는다,Must,TC-AIREG-018,AI;FE,예정,작성,
 FR-013,latest,기능,기업은 1차 결과를 보고 입력을 고쳐 다시 분석하거나 2차로 진행하며 분석 결과와 연결된 입력을 확인할 수 있다,Must,TC-AIREG-019,FE;E2E,예정,작성,1차 결과는 localStorage 보관
@@ -16,8 +16,8 @@ AIR-003,latest,에이전트,"외부 키워드 관심도를 실제 판매량·구
 BR-016,latest,업무규칙,외부 키워드 관심도와 서비스 내 조회·가상 구매 반응을 출처와 의미에 따라 구분한다,Must,TC-AIREG-007,AI;FE,예정,작성,
 AIR-013,latest,에이전트,트렌드 수치를 만들거나 고치지 않고 ok·no_data·failed를 구분하며 실패 키워드에 수치를 채우지 않는다,Must,TC-AIREG-008;TC-AIREG-009,AI;FE,예정,작성,일부 키워드 실패 시 200
 AIR-014,latest,에이전트,키워드별 결과를 따로 돌려주고 하나의 수요 점수로 합치지 않는다,Must,TC-AIREG-010,AI;FE,예정,작성,결합 기준 미정(MVP 8장)
-FR-014,latest,기능,상품명·카테고리·테스트 가격·용량/구성·전체 중량·핵심 특징·상품 설명 중 누락이 있으면 해당 항목을 안내하고 진열 요청을 막는다,Must,TC-REG-003;TC-REG-004,FE;BE;DB,예정,작성,스키마 NOT NULL·CHECK로도 검증. 원문 5개에 전체 중량·핵심 특징 추가(2026-11-09 확인, 화면·서버 구현과 같음)
-FR-015,latest,기능,"대표 이미지를 업로드해 미리보기로 확인하고, 허용 형식·크기만 저장하며 이미지가 없으면 진열 요청을 막는다",Must,TC-REG-017;TC-REG-018;TC-REG-019,FE;BE,예정,작성,jpeg·png·webp(스키마). 최대 5MB(backend 기본값, 2026-11-09 확인. 문서 반영 전)
+FR-014,latest,기능,상품명·카테고리·테스트 가격·용량/구성·전체 중량·핵심 특징·상품 설명 중 누락이 있으면 해당 항목을 안내하고 진열 요청을 막는다,Must,TC-REG-003;TC-REG-004,FE;BE;DB,예정,작성,"스키마 NOT NULL·CHECK로도 검증. 원문 5개에 전체 중량·핵심 특징 추가(2026-11-09 확인, 화면·서버 구현과 같음)"
+FR-015,latest,기능,"대표 이미지를 업로드해 미리보기로 확인하고, 허용 형식·크기만 저장하며 이미지가 없으면 진열 요청을 막는다",Must,TC-REG-017;TC-REG-018;TC-REG-019,FE;BE,예정,작성,"jpeg·png·webp(스키마). 최대 5MB(backend 기본값, 2026-11-09 확인. 문서 반영 전)"
 BR-017,latest,업무규칙,대표 이미지가 없으면 진열 요청할 수 없다,Must,TC-REG-019,BE;E2E,예정,작성,
 FR-016,latest,기능,"설명 초안은 기업 입력과 확정 상품 정보로 소개문을 쓰고, 가격·용량 등 입력한 사실을 바꾸지 않는다",Must,TC-AIREG-011;TC-AIREG-012,AI,예정,작성,초안 LLM에 가격·총량·기업 설명을 넘기지 않고 초안에 나온 숫자는 모두 unknownNumbers로 알림(ai ADR 2026-11-05)
 FR-019,latest,기능,상품 정보·소개문·대표 이미지를 상품 페이지 형태로 미리 보고 기업 수정 내용이 반영된다,Must,TC-REG-020,FE;E2E,예정,작성,두 진입 경로 모두 확인(AC-05)
@@ -29,7 +29,7 @@ FR-017,latest,기능,"기업이 수정·확정한 상품 중 검사를 통과한
 FR-018,latest,기능,"운영자가 승인한 테스트 상품을 브랜드명 없이 장보기에 진열하고, 진열 후 이벤트 수집을 시작한다",Must,TC-REG-008,BE;E2E,예정,작성,
 BR-002,latest,업무규칙,테스트 상품은 진열 요청과 운영자 승인 전까지 장보기에 진열하지 않는다,Must,TC-REG-007,FE;BE;API;E2E,예정,작성,P0
 BR-003,latest,업무규칙,테스트 상품은 브랜드명을 표시하지 않는다,Must,TC-REG-008,FE;E2E,예정,작성,
-QA-01,derived,기능,"운영자가 반려하면 사유가 기업에 보이고, 기업은 수정해 다시 진열 요청할 수 있다",Must,TC-REG-009;TC-REG-010,BE;DB;E2E,예정,작성,출처: 데이터 스키마(반려 사유 CHECK)·서비스 플로우. 화면 SCR-022. 반려 사유 1~500자(backend 구현값, 2026-11-09 확인)
+QA-01,derived,기능,"운영자가 반려하면 사유가 기업에 보이고, 기업은 수정해 다시 진열 요청할 수 있다",Must,TC-REG-009;TC-REG-010,BE;DB;E2E,예정,작성,"출처: 데이터 스키마(반려 사유 CHECK)·서비스 플로우. 화면 SCR-022. 반려 사유 1~500자(backend 구현값, 2026-11-09 확인)"
 QA-02,derived,업무규칙,승인 대기는 등록 건당 하나만 허용하고 진열 요청은 Idempotency-Key로 중복을 막는다,Must,TC-REG-011,BE;DB,예정,작성,출처: 데이터 스키마
 BR-018,latest,업무규칙,진열 중인 테스트 상품의 내용은 수정할 수 없다,Must,TC-REG-012,BE;DB,예정,작성,진열 중 수정·재심사는 MVP 제외
 FR-048,latest,기능,"기업은 진열 중인 자사 상품을 승인 없이 내릴 수 있고, 내린 뒤에는 장보기·검색·상세 비노출·새 이벤트 수집 중단·기존 데이터 보존",Must,TC-REG-013;TC-REG-014;TC-AUTH-010,BE;API;E2E,예정,작성,TC-AUTH-010: 자사 상품 목록에 내린 상품도 hidden으로 나옴(ROC-194)
@@ -79,10 +79,10 @@ AC-03,latest,인수조건,"가격 참고 정보의 중앙값·참고 범위가 �
 AC-04,latest,인수조건,"외부 키워드 분석은 원 응답대로 표시하고 구매 지표로 표현하지 않으며, 데이터 없음·실패 항목에 수치를 만들지 않는다",Must,TC-AIREG-005;TC-AIREG-007;TC-AIREG-008;TC-AIREG-009,AI;FE,예정,작성,FR-009-012·AIR-003·AIR-013
 AC-05,latest,인수조건,두 진입 경로 모두 상품 정보·소개문·이미지가 미리보기에 반영되고 입력한 사실은 AI가 바꾸지 않는다,Must,TC-AIREG-011;TC-AIREG-012;TC-REG-020,AI;FE;E2E,예정,작성,FR-014-016·FR-019
 AC-06,latest,인수조건,"필수 정보·대표 이미지·최신 수정본 금지어 검사를 모두 통과해야 승인 대기로 바뀌고, 아니면 사유를 보이고 막는다",Must,TC-REG-003;TC-REG-005;TC-REG-019,BE;E2E,예정,작성,FR-014·015·017·AIR-002·004·BR-017
-AC-07,latest,인수조건,진열 요청 후 운영자 승인 전에는 장보기에 보이지 않고 행동 수집도 시작되지 않는다,Must,TC-REG-007,BE;API;E2E,예정,작성,P0. FR-017·FR-018·BR-002. qa api-tests 연결(ROC-74)
-AC-08,latest,인수조건,"상세 조회·장바구니 담기·가상 구매가 공통 속성과 함께 1건씩 저장되고 같은 이벤트 ID 재전송은 중복 저장되지 않으며, 실결제는 없다",Must,TC-EVT-001;TC-EVT-003;TC-SHOP-016,BE;API;FE;E2E,예정,작성,P0. FR-025-027·FR-029·FR-030·BR-001
-AC-09,latest,인수조건,고유 조회자 100명 중 가상 구매자 15명이면 반복 구매·장바구니와 관계없이 전환율 15%를 표시한다,Must,TC-DASH-004;TC-DASH-005;TC-DASH-006,BE;E2E,예정,작성,P0. FR-033·FR-034·BR-007·BR-008. qa api-tests 연결(ROC-74)
-AC-10,latest,인수조건,기업 A가 기업 B 상품의 대시보드나 AI 인사이트를 요청하면 거부하고 데이터를 반환하지 않는다,Must,TC-AUTH-007;TC-AUTH-009,BE;API,예정,작성,P0. FR-003·BR-005·BR-006·NFR-006. qa api-tests 연결(ROC-74, TC-AUTH-007)
+AC-07,latest,인수조건,진열 요청 후 운영자 승인 전에는 장보기에 보이지 않고 행동 수집도 시작되지 않는다,Must,TC-REG-007,BE;API;E2E,자동,작성,일부 통과: TC-REG-007 API 2건(Test env(develop) 2026-11-09 run 42565625283). E2E는 frontend @todo. P0. FR-017·FR-018·BR-002. qa api-tests 연결(ROC-74)
+AC-08,latest,인수조건,"상세 조회·장바구니 담기·가상 구매가 공통 속성과 함께 1건씩 저장되고 같은 이벤트 ID 재전송은 중복 저장되지 않으며, 실결제는 없다",Must,TC-EVT-001;TC-EVT-003;TC-SHOP-016,BE;API;FE;E2E,자동,작성,일부 통과: TC-EVT-003 API 4건·TC-EVT-001 API 2건·TC-SHOP-016 E2E(Test env(develop) 2026-11-09 run 42565625283). TC-EVT-001 가상 구매 이벤트 2건은 backend @todo. P0. FR-025-027·FR-029·FR-030·BR-001
+AC-09,latest,인수조건,고유 조회자 100명 중 가상 구매자 15명이면 반복 구매·장바구니와 관계없이 전환율 15%를 표시한다,Must,TC-DASH-004;TC-DASH-005;TC-DASH-006,BE;E2E,자동,작성,일부 통과: TC-DASH-004·005·006 API 전부(Test env(develop) 2026-11-09 run 42565625283). TC-DASH-004 E2E는 frontend @todo. P0. FR-033·FR-034·BR-007·BR-008. qa api-tests 연결(ROC-74)
+AC-10,latest,인수조건,기업 A가 기업 B 상품의 대시보드나 AI 인사이트를 요청하면 거부하고 데이터를 반환하지 않는다,Must,TC-AUTH-007;TC-AUTH-009,BE;API,자동,통과,TC-AUTH-007·009 API 4건 통과(Test env(develop) 2026-11-09 run 42565625283). P0. FR-003·BR-005·BR-006·NFR-006. qa api-tests 연결(ROC-74·ROC-234)
 AC-11,latest,인수조건,"스키마·인용 수치·금지 표현·소표본 근거 검사를 통과한 7개 항목 인사이트만 보이고, 위반 시 노출하지 않고 제한 횟수 안에서 재생성한다",Must,TC-AI-003;TC-AI-006;TC-AI-007;TC-AI-008;TC-AI-009;TC-AI-014,AI,예정,작성,P0. FR-042·AIR-005-009. TC는 conclusion 포함 8개 항목 기준(ADR-030 제안)
 NFR-001,latest,비기능,조회·가상 구매 2종 이벤트 정상 수집률 99% 이상,Must,TC-EVT-007,PERF,예정,작성,시나리오별 발생 이벤트와 DB 대조
 NFR-002,latest,비기능,이벤트 누락·중복률 1% 미만,Must,TC-EVT-008,BE;DB;API;FE,예정,작성,베타 기간 일일 점검
