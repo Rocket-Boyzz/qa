@@ -89,12 +89,12 @@ SQL로 `consumer` 행을 직접 넣고 accessToken을 서명하는 방법도 있
 
 | 대상 | 현재 상태 | 테스트 환경에서 막는 방법 |
 |---|---|---|
-| LLM | ai 서버에 LLM 호출 코드가 아직 없다(ping 그래프뿐). **`LLM_MODE=mock` 같은 스위치도 없다** | `OPENAI_API_KEY`를 compose에 넘기지 않는다. 호출이 생기면 키가 없어 실패한다. mock 스위치는 ai 담당에게 필요 |
+| LLM | ai의 인사이트·1차 분석(요소 분해·카테고리 분류)·설명 초안이 LLM을 부른다 | `OPENAI_API_KEY`를 compose에 넘기지 않고 ai에 `LLM_MODE=mock`을 켠다(ai ROC-243). mock은 입력을 그대로 옮긴 고정 형식 응답이라 문장 품질은 보지 않는다. 네이버 결과가 ok인 요소의 트렌드 해석은 mock이 아니지만, backend에 네이버 키가 없어 항목이 모두 failed로 가므로 부르지 않는다 |
 | 네이버 트렌드 API | ADR-025가 2026-10-30에 "backend가 호출"로 바뀌었지만 backend 코드에 호출이 아직 없다. 키 이름도 없다 | 키를 넣지 않는다. backend에 호출이 생기면 키 없음·가짜 서버 주소 스위치가 필요한지 확인한다 |
 | 소셜 로그인(카카오·네이버·구글) | backend가 제공자 서버를 호출한다 | `*_CLIENT_ID/SECRET`을 넣지 않는다. 비우면 호출 없이 400 `UNSUPPORTED_PROVIDER` |
 | 이미지 저장소(S3) | | `STORAGE_TYPE=local`, 저장 폴더를 `/tmp/local-storage`로 둔다(컨테이너 사용자가 `/app`에 쓸 수 없어서) |
 
-backend는 `AI_BASE_URL=http://ai:8000`으로 ai 컨테이너를 부릅니다(`docker-compose.test.yml`). `AI_SERVICE_TOKEN`은 양쪽 다 비워 서비스 토큰 검증을 하지 않습니다. ai는 `OPENAI_API_KEY`가 없어 작업을 접수(202)만 하고 LLM 호출은 실패하므로, 테스트는 접수·권한까지만 봅니다(TC-AUTH-009). "AI 서버에 요청이 가지 않는다"는 ai 컨테이너 접근 로그의 `POST /ai/v1/insights` 줄 수로 확인합니다(컨테이너 이름 `naeil-qa-ai-1`, 바꾸려면 `AI_CONTAINER`).
+backend는 `AI_BASE_URL=http://ai:8000`으로 ai 컨테이너를 부릅니다(`docker-compose.test.yml`). `AI_SERVICE_TOKEN`은 양쪽 다 비워 서비스 토큰 검증을 하지 않습니다. ai는 LLM mock으로 작업을 끝냅니다(위 LLM 행). "AI 서버에 요청이 가지 않는다"는 ai 컨테이너 접근 로그의 `POST /ai/v1/insights` 줄 수로 확인합니다(컨테이너 이름 `naeil-qa-ai-1`, 바꾸려면 `AI_CONTAINER`).
 
 ## GitHub Actions
 
@@ -124,6 +124,6 @@ backend는 `AI_BASE_URL=http://ai:8000`으로 ai 컨테이너를 부릅니다(`d
 ## 후속
 
 - E2E 연결 코드 추가(TC-DASH-004 15% 화면, TC-REG-007 장보기 숨김. frontend 구현 후)
-- ai·backend에 외부 호출 mock 스위치가 생기면 compose에 반영
+- backend에 네이버 API mock이 생기면 compose에 반영(지금은 키가 없어 항목이 failed로 간다)
 - 빌드 시간이 길면 Docker 빌드 캐시(`type=gha`) 또는 ECR pull로 전환
 - 정기 실행(`schedule`)·병합 시 자동 실행(`repository_dispatch`)은 환경이 안정된 뒤에(test-plan 7장)
