@@ -36,7 +36,9 @@ python3 -m venv .venv && .venv/bin/pip install -r api-tests/requirements.txt   #
 | `test_shopping.py` | `shopping.feature`의 `@API` 시나리오(TC-SHOP-012, NFR-006): 타인 가상 주문 상세 403·주문 목록엔 본인 주문만 |
 | `test_auth.py` | `auth.feature`의 `@API` 시나리오 중 TC-AUTH-007(AC-10): 기업 간 대시보드 접근 403·자사 200. TC-AUTH-009는 backend `@todo`라 skip |
 | `test_dashboard.py` | `dashboard.feature`의 `@API` 시나리오 중 backend 구현분(TC-DASH-003·004·005·006, AC-09): 기업 가입→등록→승인으로 진열하고 이벤트·주문 뒤 metrics 확인 |
-| `support.py` | 공용 함수: backend 호출, 가입용 토큰 서명, 소비자 가입, 이벤트·주문 요청 |
+| `test_ai_insight.py` | `ai-insight.feature`의 `@API` 시나리오 중 TC-AI-001(접수 202·실행 ID), TC-AI-015(조회자 0명 NO_DATA·AI 미호출, 1명 소표본 접수). backend 복사본에 없으면 skip. TC-AI-003·014·016은 LLM mock으로 재현할 수 없어 `QA_PENDING` |
+| `test_ai_register.py` | `ai-register.feature`의 `@API` 시나리오(TC-AIREG-009): 네이버 키가 없어 모든 요소 조회가 실패한 1차 분석 결과에 트렌드 수치가 없다 |
+| `support.py` | 공용 함수: backend 호출, 가입용 토큰 서명, 소비자 가입, 이벤트·주문 요청, AI 작업 대기, ai 인사이트 접수 수 |
 | `conftest.py` | 공용 fixture(소비자, DB 연결)와 `@API` 시나리오 선택·알려진 backend 미구현 표시 |
 
 ## `.feature` 시나리오 실행 방식

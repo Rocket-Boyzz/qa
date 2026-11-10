@@ -4,12 +4,9 @@
 TC-AUTH-009: 인사이트 접수는 POST /company/products/{id}/insights, 작업 조회는 GET /ai-jobs/{jobId}다. backend는 compose의 AI_BASE_URL로
 진짜 ai 컨테이너를 부른다. "AI 서버에 요청이 가지 않는다"는 ai 컨테이너 접근 로그(uvicorn)의 POST /ai/v1/insights 줄 수가 늘지 않았는지로 본다.
 """
-import os
-import subprocess
-
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from support import api, list_new_product, new_event, post_events, signup_company, signup_consumer
+from support import ai_insight_requests, api, list_new_product, new_event, post_events, signup_company, signup_consumer
 
 scenarios("../test-cases/auth.feature")
 
@@ -48,16 +45,6 @@ def no_metrics_in_response(world):
     body = response.json()
     assert not [key for key in METRICS_KEYS if key in body]
     assert world["product"]["id"] not in response.text  # 다른 기업 상품의 ID도 돌려주지 않는다
-
-
-AI_CONTAINER = os.environ.get("AI_CONTAINER", "naeil-qa-ai-1")  # docker-compose.test.yml의 name: naeil-qa
-AI_INSIGHT_LOG = '"POST /ai/v1/insights '  # uvicorn 접근 로그 한 줄의 요청 부분
-
-
-def ai_insight_requests() -> int:
-    """ai 컨테이너가 지금까지 받은 인사이트 접수 요청 수. uvicorn 접근 로그는 stderr로 나온다."""
-    logs = subprocess.run(["docker", "logs", AI_CONTAINER], capture_output=True, text=True, check=True)
-    return (logs.stdout + logs.stderr).count(AI_INSIGHT_LOG)
 
 
 def request_insight(token: str, product_id: str):

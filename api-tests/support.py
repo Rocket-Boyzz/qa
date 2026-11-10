@@ -5,6 +5,7 @@ import hmac
 import json
 import os
 import random
+import subprocess
 import time
 import uuid
 from datetime import datetime, timezone
@@ -188,3 +189,31 @@ def list_new_product(company_token: str) -> dict:
     draft = create_draft(company_token)
     product_id = approve_review(submit_draft(company_token, draft["id"]))
     return {"id": product_id, "name": draft["name"], "price": draft["price"]}
+
+
+# ---- AI 작업 ----
+
+JOB_TIMEOUT_SECONDS = 60  # mock이라 몇 초면 끝난다. 1차 분석은 조회할 때 backend가 네이버 조회(키 없음 → failed)를 이어 한다.
+AI_CONTAINER = os.environ.get("AI_CONTAINER", "naeil-qa-ai-1")  # docker-compose.test.yml의 name: naeil-qa
+AI_INSIGHT_LOG = '"POST /ai/v1/insights '  # uvicorn 접근 로그 한 줄의 요청 부분
+
+
+def wait_job(token: str, job_id: str) -> dict:
+    """GET /ai-jobs/{jobId}를 COMPLETED·FAILED가 될 때까지 부른다. 마지막 응답 본문을 돌려준다."""
+    deadline = time.monotonic() + JOB_TIMEOUT_SECONDS
+    while True:
+        response = api("GET", f"/ai-jobs/{job_id}", token=token)
+        assert response.status_code == 200, response.text
+        body = response.json()
+        if body["status"] in ("COMPLETED", "FAILED") or time.monotonic() > deadline:
+            return body
+        time.sleep(1)
+
+
+def ai_insight_requests() -> int:
+    """ai 컨테이너가 지금까지 받은 인사이트 접수 요청 수. uvicorn 접근 로그는 stderr로 나온다.
+
+    ponytail: 컨테이너 전체 줄 수라 같은 환경에 다른 테스트가 동시에 인사이트를 요청하면 차이가 틀어진다. CI는 순서대로 돌아 문제없다.
+    """
+    logs = subprocess.run(["docker", "logs", AI_CONTAINER], capture_output=True, text=True, check=True)
+    return (logs.stdout + logs.stderr).count(AI_INSIGHT_LOG)
