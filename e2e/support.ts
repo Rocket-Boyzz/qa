@@ -1,10 +1,14 @@
 // E2E 공용 함수. api-tests/support.py의 흐름을 옮긴 것이다. 서명 키·운영자 비밀번호는 테스트 환경 전용 더미 기본값(docs/test-env.md).
+// dev 서버 대상(test-dev.yml)에서는 워크플로가 qa Environment dev의 값으로 넣는다.
 import { createHmac, randomUUID } from 'node:crypto';
 import type { APIRequestContext, BrowserContext } from '@playwright/test';
 
 const JWT_SECRET = process.env.JWT_SECRET ?? 'qa-test-only-jwt-secret-0123456789abcdef';
 const OPERATOR_PASSWORD = process.env.OPERATOR_PASSWORD ?? 'qa-test-only-operator-pw';
-const OPERATOR_LOGIN_ID = 'qa_operator'; // test-data/seed.sql
+const OPERATOR_LOGIN_ID = process.env.OPERATOR_LOGIN_ID ?? 'qa_operator'; // test-data/seed.sql
+/** 테스트가 만든 기업·상품 이름 앞에 붙인다. dev에서 사람이 만든 데이터와 구분한다(api-tests/support.py NAME_PREFIX와 같다). */
+const NAME_PREFIX = '[QA]';
+const SEED_LEAF_CATEGORY_ID = 9003; // test-data/seed.sql의 세부 카테고리(수정본은 세부 카테고리만 받는다)
 
 export type Role = '소비자' | '기업' | '운영자';
 
@@ -53,7 +57,7 @@ export async function loginAs(context: BrowserContext, role: Role): Promise<void
   } else if (role === '기업') {
     const password = randomUUID().replaceAll('-', '');
     const loginId = `qa_${randomUUID().slice(0, 8)}`;
-    const signup = { name: 'QA 테스트 기업', bizRegNo: fakeBizRegNo(), loginId, password, passwordConfirm: password };
+    const signup = { name: `${NAME_PREFIX} 테스트 기업`, bizRegNo: fakeBizRegNo(), loginId, password, passwordConfirm: password };
     await expectOk(await request.post('/api/v1/companies', { data: signup }));
     await expectOk(await request.post('/api/v1/companies/login', { data: { loginId, password } }));
   } else {
@@ -66,7 +70,8 @@ export async function listedProductPrices(playwrightRequest: { newContext(option
   const request = await playwrightRequest.newContext({ baseURL });
   try {
     const token = await signupConsumer(request);
-    const response = await request.get('/api/v1/products?size=100', { headers: { Authorization: `Bearer ${token}` } });
+    // 시드 세부 카테고리로 좁힌다. dev는 진열 상품이 많아 첫 페이지에 시드 상품이 없을 수 있다.
+    const response = await request.get(`/api/v1/products?size=100&categoryId=${SEED_LEAF_CATEGORY_ID}`, { headers: { Authorization: `Bearer ${token}` } });
     await expectOk(response);
     return Object.fromEntries((await response.json()).items.map((item: { name: string; price: number }) => [item.name, item.price]));
   } finally {
@@ -76,9 +81,21 @@ export async function listedProductPrices(playwrightRequest: { newContext(option
 
 // 1×1 PNG. api-tests/support.py TINY_PNG와 같다. 대표 이미지 업로드용.
 const TINY_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
-const SEED_LEAF_CATEGORY_ID = 9003; // test-data/seed.sql의 세부 카테고리(수정본은 세부 카테고리만 받는다)
 
 type RequestFactory = { newContext(options: { baseURL: string }): Promise<APIRequestContext> };
+
+/** 테스트가 진열한 상품(기업 토큰, 상품 ID). 워커가 끝날 때 fixtures.ts가 내린다. dev 장보기에 테스트 상품이 남지 않게 한다. */
+export const listedProducts: { token: string; id: string }[] = [];
+
+/** listedProducts를 모두 내린다(PATCH /company/products/{id}, ROC-131). 이미 내린 상품은 그대로 200이다. 내리지 못한 상품 ID를 돌려준다. */
+export async function hideListedProducts(request: APIRequestContext): Promise<string[]> {
+  const failed: string[] = [];
+  for (const { token, id } of listedProducts.splice(0)) {
+    const response = await request.patch(`/api/v1/company/products/${id}`, { data: { status: 'hidden' }, headers: { Authorization: `Bearer ${token}` } });
+    if (!response.ok()) failed.push(`${id} (${response.status()})`);
+  }
+  return failed;
+}
 
 /**
  * 브라우저 컨텍스트를 새 기업으로 로그인시키고, 그 기업의 상품 하나를 등록·진열 요청·운영자 승인까지 마쳐 진열한다.
@@ -88,7 +105,7 @@ export async function loginCompanyWithListedProduct(context: BrowserContext, pla
   const request = context.request;
   const password = randomUUID().replaceAll('-', '');
   const loginId = `qa_${randomUUID().slice(0, 8)}`;
-  await expectOk(await request.post('/api/v1/companies', { data: { name: 'QA 테스트 기업', bizRegNo: fakeBizRegNo(), loginId, password, passwordConfirm: password } }));
+  await expectOk(await request.post('/api/v1/companies', { data: { name: `${NAME_PREFIX} 테스트 기업`, bizRegNo: fakeBizRegNo(), loginId, password, passwordConfirm: password } }));
   const login = await request.post('/api/v1/companies/login', { data: { loginId, password } });
   await expectOk(login);
   const auth = { Authorization: `Bearer ${(await login.json()).accessToken}` };
@@ -98,7 +115,7 @@ export async function loginCompanyWithListedProduct(context: BrowserContext, pla
   const draftId = (await draft.json()).id;
   const image = await request.post('/api/v1/product-images', { multipart: { file: { name: 'qa.png', mimeType: 'image/png', buffer: TINY_PNG } }, headers: auth });
   await expectOk(image);
-  const name = `QA 등록 상품 ${randomUUID().slice(0, 8)}`;
+  const name = `${NAME_PREFIX} 등록 상품 ${randomUUID().slice(0, 8)}`;
   const revision = {
     name, categoryId: SEED_LEAF_CATEGORY_ID, price: 2900, totalAmount: 500, unitLabel: '500g',
     keyFeatures: '산지에서 바로 보내는 사과', description: 'QA 테스트용 사과 상품 설명', keywords: ['사과'],
@@ -115,7 +132,9 @@ export async function loginCompanyWithListedProduct(context: BrowserContext, pla
     await expectOk(operator);
     const approve = await side.post(`/api/v1/operator/product-reviews/${reviewId}/approve`, { headers: { Authorization: `Bearer ${(await operator.json()).accessToken}` } });
     await expectOk(approve);
-    return { id: (await approve.json()).productId, name, price: revision.price };
+    const productId = (await approve.json()).productId;
+    listedProducts.push({ token: auth.Authorization.slice('Bearer '.length), id: productId });
+    return { id: productId, name, price: revision.price };
   } finally {
     await side.dispose();
   }

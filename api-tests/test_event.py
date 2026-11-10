@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from support import api, iso_utc, new_event, now_utc, place_order, post_events, signup_consumer
+from support import SEED_LEAF_CATEGORY_ID, api, iso_utc, new_event, now_utc, place_order, post_events, signup_consumer
 
 scenarios("../test-cases/event.feature")
 
@@ -47,7 +47,8 @@ def c1(age_group, gender):
 @given(parsers.parse("진열 중인 상품 A의 제시 가격은 {price}원이다"), target_fixture="product_a")
 def product_a(c1, price):
     expected = int(price.replace(",", ""))
-    items = api("GET", "/products", token=c1["accessToken"], params={"size": 100}).json()["items"]
+    params = {"size": 100, "categoryId": SEED_LEAF_CATEGORY_ID}  # dev는 진열 상품이 많아 시드 세부 카테고리로 좁힌다
+    items = api("GET", "/products", token=c1["accessToken"], params=params).json()["items"]
     found = [item for item in items if item["name"] == PRODUCT_A_NAME]
     assert found, f"{PRODUCT_A_NAME}이 진열 목록에 없다. test-data/seed.sql을 넣었는지 확인한다."
     assert found[0]["price"] == expected

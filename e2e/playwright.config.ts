@@ -18,8 +18,10 @@ export default defineConfig({
   testDir,
   // 시나리오마다 새 계정을 가입시키므로 서로 간섭하지 않는다. 다만 환경이 작아(runner 2코어) 순서대로 실행한다.
   workers: 1,
-  timeout: 30_000,
-  reporter: [['list'], ['html', { open: 'never' }]],
+  // dev 서버(실제 LLM·네이버 조회)는 느려서 워크플로가 E2E_TIMEOUT_MS로 늘린다.
+  timeout: Number(process.env.E2E_TIMEOUT_MS ?? 30_000),
+  // RESULTS_DIR가 있으면 결과를 e2e.json으로 남긴다. scripts/results_summary.py가 TC별 표로 바꿔 Actions 실행 요약에 붙인다.
+  reporter: [['list'], ['html', { open: 'never' }], ...(process.env.RESULTS_DIR ? [['json', { outputFile: `${process.env.RESULTS_DIR}/e2e.json` }] as const] : [])],
   use: {
     // docker-compose.test.yml의 frontend(nginx). /api/*는 거기서 backend로 넘어가므로 브라우저는 이 주소만 쓴다.
     baseURL: process.env.FRONTEND_URL ?? 'http://localhost:3000',

@@ -90,7 +90,7 @@ SQL로 `consumer` 행을 직접 넣고 accessToken을 서명하는 방법도 있
 | 대상 | 현재 상태 | 테스트 환경에서 막는 방법 |
 |---|---|---|
 | LLM | ai의 인사이트·1차 분석(요소 분해·카테고리 분류)·설명 초안이 LLM을 부른다 | `OPENAI_API_KEY`를 compose에 넘기지 않고 ai에 `LLM_MODE=mock`을 켠다(ai ROC-243). mock은 입력을 그대로 옮긴 고정 형식 응답이라 문장 품질은 보지 않는다. 네이버 결과가 ok인 요소의 트렌드 해석은 mock이 아니지만, backend에 네이버 키가 없어 항목이 모두 failed로 가므로 부르지 않는다 |
-| 네이버 트렌드 API | ADR-025가 2026-10-30에 "backend가 호출"로 바뀌었지만 backend 코드에 호출이 아직 없다. 키 이름도 없다 | 키를 넣지 않는다. backend에 호출이 생기면 키 없음·가짜 서버 주소 스위치가 필요한지 확인한다 |
+| 네이버 트렌드 API | backend가 호출한다(ROC-226, 키 `NAVER_DATALAB_*`·`NAVER_SEARCHAD_*`) | 키를 넣지 않는다. 비우면 backend가 부르지 않고 요소를 failed(AUTH)로 둔다(TC-AIREG-009가 이 상태를 쓴다) |
 | 소셜 로그인(카카오·네이버·구글) | backend가 제공자 서버를 호출한다 | `*_CLIENT_ID/SECRET`을 넣지 않는다. 비우면 호출 없이 400 `UNSUPPORTED_PROVIDER` |
 | 이미지 저장소(S3) | | `STORAGE_TYPE=local`, 저장 폴더를 `/tmp/local-storage`로 둔다(컨테이너 사용자가 `/app`에 쓸 수 없어서) |
 
@@ -107,6 +107,62 @@ backend는 `AI_BASE_URL=http://ai:8000`으로 ai 컨테이너를 부릅니다(`d
 | `APP_REPOS_TOKEN` | 비공개 레포 `frontend`, `backend`, `ai`, `infra`를 checkout | fine-grained 토큰. Repository access는 위 **네 레포**, 권한은 Contents **Read-only**. 등록 위치 `Rocket-Boyzz/qa` Settings > Secrets and variables > Actions. 값이 없으면 워크플로가 첫 단계에서 이유를 알리고 멈춘다 |
 
 다른 Secret은 필요 없습니다. DB 비밀번호·JWT 서명 키·운영자 비밀번호는 임시 환경 전용 더미 기본값을 쓰고, AWS 자격은 ECR을 쓰지 않아 필요 없으며, `OPENAI_API_KEY`는 일부러 넣지 않습니다. 토큰이 만료되면 첫 단계(checkout)에서 실패하므로 새로 발급해 Secret을 바꿉니다.
+
+## dev 서버 대상 (test-dev.yml)
+
+배포된 dev 서버(`https://naeil-market.kro.kr`, infra `docs/deploy-dev.md`)에 같은 api-tests·e2e를 돌립니다. 워크플로 `.github/workflows/test-dev.yml`(Actions > **Test dev**)은 빌드하지 않고 dev 주소로 바로 테스트합니다. infra **Deploy dev**가 성공하면 배포한 커밋을 입력으로 이 워크플로를 부르고, 수동 실행도 됩니다. 결정(2026-11-10): 소비자는 dev 서명 키로 가입용 토큰을 서명해 만든다, AI 시나리오도 실제 LLM으로 모두 돌린다, 테스트 데이터는 [QA] 이름 + 끝에 내리기, 배포 뒤 자동 실행.
+
+| | 임시 환경(test-env.yml) | dev 서버(test-dev.yml) |
+|---|---|---|
+| 서비스 | 러너에서 develop 소스로 빌드 | 이미 배포된 것(빌드 없음) |
+| LLM·네이버 | LLM mock, 네이버 키 없음 | 실제 LLM(dev 월 예산 안에서), 실제 네이버 API |
+| 시드 데이터 | `up`이 `seed.sql`을 넣음 | infra가 dev DB에 `seed.sql`을 한 번 넣어 둠(아래) |
+| 데이터 | `down`으로 모두 지움 | 남는다. 테스트가 만든 기업·상품 이름에 `[QA]`를 붙이고, 진열한 상품은 끝에 내린다(`api-tests/conftest.py` `hide_listed`, `e2e/fixtures.ts` `hideListed`) |
+| 건너뛰는 단계 | 없음 | `TEST_TARGET=dev`: DB 직접 조회(RDS 비공개), AI 서버 접근 로그·헬스(AI 서버 비공개), 네이버 키 없음을 전제로 한 TC-AIREG-009. 실행 요약 "건너뛴 이유"에 남는다 |
+| 대기 시간 | AI 작업 60초, E2E 시나리오 30초 | AI 작업 300초, E2E 시나리오 180초(Environment 변수로 변경) |
+
+dev 테스트는 하나씩만 돈다(`concurrency: test-dev`). 같은 dev 서버에 두 실행이 겹치면 데이터가 섞이기 때문입니다.
+
+### 처음 한 번 설정
+
+**1. qa 레포 Environment `dev`** (Settings > Environments > `dev`). Deployment branches는 `develop`만 둔다(PR 브랜치에서 dev 비밀값을 쓰지 못하게).
+
+| 종류 | 이름 | 값 |
+|---|---|---|
+| Variable | `DEV_BASE_URL` | `https://naeil-market.kro.kr` (infra Environment dev의 같은 이름 값) |
+| Variable(선택) | `OPERATOR_LOGIN_ID`, `AI_JOB_TIMEOUT_SECONDS`, `E2E_TIMEOUT_MS` | 비우면 `qa_operator`, 300, 180000 |
+| Secret | `JWT_SECRET` | dev backend의 JWT 서명 키(infra Environment dev `JWT_SECRET`과 같은 값). GitHub Secret은 다시 읽을 수 없어 infra 담당이 backend 서버 `.env`에서 꺼내거나, 새 값을 만들어 infra·qa 양쪽을 바꾼다(바꾸면 dev 로그인 세션이 모두 끊긴다) |
+| Secret | `OPERATOR_PASSWORD` | dev 시드 운영자 비밀번호. 아래 2에서 만든 값 |
+| Secret | `APP_REPOS_TOKEN` | 레포 Secret으로 이미 있다(backend·frontend `.feature` 복사본 checkout) |
+
+이 서명 키가 있으면 dev의 어떤 토큰이든 만들 수 있다. qa 레포 쓰기 권한이 있는 사람만 워크플로를 고칠 수 있고, Environment는 develop에서만 열린다.
+
+**2. dev DB에 시드 한 번 넣기** (infra 담당, dev DB는 비공개라 backend 서버에서 실행). QA 카테고리 9001~9003, 샘플 상품 A·B, 운영자 `qa_operator`가 들어간다. 시드 상품 두 개와 `QA 식품` 카테고리는 dev 장보기에 계속 보이고, 시드 상품 사진은 S3에 없어 빈 이미지로 보인다.
+
+```bash
+# qa 레포에서(비밀번호는 화면에 찍지 않는다)
+OPERATOR_PASSWORD="$(openssl rand -hex 24)"
+printf %s "$OPERATOR_PASSWORD" | gh secret set OPERATOR_PASSWORD --env dev -R Rocket-Boyzz/qa
+PASSWORD="$OPERATOR_PASSWORD" python3 -I scripts/spring_scrypt.py   # 출력한 해시만 infra 담당에게 전달
+```
+
+infra 담당은 backend 서버에서 `psql`에 `-v operator_hash='<해시>'`를 주고 `test-data/seed.sql`을 실행한다(`on conflict do nothing`이라 다시 실행해도 같다).
+
+**3. 배포 뒤 자동 실행** (infra 레포). Deploy dev 마지막에 이 워크플로를 부르는 단계를 더한다. qa에 대한 **Actions: Read and write**만 준 fine-grained 토큰을 infra Secret(예: `QA_ACTIONS_TOKEN`)으로 둔다(Contents 쓰기는 주지 않는다).
+
+```yaml
+- name: Run qa dev tests
+  env:
+    GH_TOKEN: ${{ secrets.QA_ACTIONS_TOKEN }}
+  run: |
+    gh workflow run test-dev.yml -R Rocket-Boyzz/qa --ref develop \
+      -f backend_ref=<배포한 backend 커밋> -f frontend_ref=<배포한 frontend 커밋> \
+      -f deploy_run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+```
+
+### 실행 결과 읽기
+
+실행 요약 맨 위에 대상 주소와 `.feature` 복사본 커밋, 아래에 API·E2E 각각 TC별 통과·실패·건너뜀 표가 붙는다(`scripts/results_summary.py`). 실패가 dev에서만 나면 실제 LLM 응답이 검사에 걸렸는지(AI 작업 실패 사유), 다른 사람이 만든 dev 데이터 때문인지 먼저 본다. RTM에 dev 결과를 근거로 적을 때는 "dev run 번호"로 임시 환경 결과와 구분한다.
 
 ## 확인한 것과 확인하지 못한 것
 

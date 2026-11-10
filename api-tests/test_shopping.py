@@ -5,7 +5,7 @@
 """
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from support import api, place_order, signup_consumer
+from support import SEED_LEAF_CATEGORY_ID, api, place_order, signup_consumer
 
 scenarios("../test-cases/shopping.feature")
 
@@ -42,7 +42,8 @@ class World:
 
 @given(parsers.parse("진열 중인 상품 {name}의 가격은 {price}원이다"), target_fixture="product")
 def listed_product(consumer, name, price):
-    items = api("GET", "/products", token=consumer["accessToken"], params={"size": 100}).json()["items"]
+    params = {"size": 100, "categoryId": SEED_LEAF_CATEGORY_ID}  # dev는 진열 상품이 많아 시드 세부 카테고리로 좁힌다
+    items = api("GET", "/products", token=consumer["accessToken"], params=params).json()["items"]
     found = [item for item in items if item["name"] == SEED_PRODUCTS[name]]
     assert found, f"{SEED_PRODUCTS[name]}이 진열 목록에 없다. test-data/seed.sql을 넣었는지 확인한다."
     assert found[0]["price"] == int(price.replace(",", ""))

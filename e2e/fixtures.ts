@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { test as base, createBdd } from 'playwright-bdd';
+import { hideListedProducts } from './support';
 
 // 개발 레포(frontend) 복사본의 .feature 위치. 로컬은 qa 옆 폴더, CI는 워크플로가 .src/frontend로 받고 이 변수를 지정한다.
 const FRONTEND_FEATURES_DIR = process.env.FRONTEND_FEATURES_DIR ?? '../../frontend/src/features';
@@ -46,7 +47,21 @@ export function skipReason(copies: ReturnType<typeof readCopies>, featureFile: s
 
 const copies = readCopies(FRONTEND_FEATURES_DIR);
 
-export const test = base.extend<{ skipUnimplemented: void }>({
+export const test = base.extend<{ skipUnimplemented: void }, { hideListed: void }>({
+  // 워커가 끝날 때 테스트가 진열한 상품을 내린다(support.ts listedProducts). 주소는 playwright.config.ts baseURL과 같다.
+  hideListed: [
+    async ({ playwright }, use) => {
+      await use();
+      const request = await playwright.request.newContext({ baseURL: process.env.FRONTEND_URL ?? 'http://localhost:3000' });
+      try {
+        const failed = await hideListedProducts(request);
+        if (failed.length) console.warn(`테스트 상품을 내리지 못함: ${failed.join(', ')}`);
+      } finally {
+        await request.dispose();
+      }
+    },
+    { scope: 'worker', auto: true },
+  ],
   skipUnimplemented: [
     async ({ $testInfo, $bddContext }, use) => {
       // titlePath: [파일, Feature, 시나리오 이름(, Examples 행)]. 원본 .feature 파일 이름으로 복사본을 찾는다.

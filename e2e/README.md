@@ -26,6 +26,9 @@ npx playwright show-report                               # HTML 리포트
 | `FRONTEND_URL` | 접속할 frontend 주소(nginx가 `/api`를 backend로 넘김) | `http://localhost:3000` |
 | `FRONTEND_FEATURES_DIR` | skip 판단에 쓰는 frontend 복사본 `.feature` 폴더 | `../../frontend/src/features` |
 | `JWT_SECRET`, `OPERATOR_PASSWORD` | 가입용 토큰 서명 키·시드 운영자 비밀번호(api-tests와 같음) | 테스트 환경 더미 기본값 |
+| `OPERATOR_LOGIN_ID` | 시드 운영자 아이디 | `qa_operator` |
+| `E2E_TIMEOUT_MS` | 시나리오 하나의 시간 상한. dev 서버(실제 LLM)는 워크플로가 늘린다 | `30000` |
+| `RESULTS_DIR` | 있으면 결과를 `e2e.json`으로 남긴다(`scripts/results_summary.py`가 TC별 표로 바꿈) | 없음 |
 
 | 파일 | 내용 |
 |---|---|

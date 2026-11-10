@@ -10,11 +10,21 @@ import time
 import uuid
 from datetime import datetime, timezone
 
+import pytest
 import requests
 
+# 대상 환경. local은 docker-compose.test.yml 임시 환경(기본), dev는 배포된 dev 서버다(.github/workflows/test-dev.yml).
+# dev에서 할 수 없는 단계(DB 직접 조회, ai 컨테이너 로그)는 skip_on_dev로 이유를 남기고 건너뛴다.
+TEST_TARGET = os.environ.get("TEST_TARGET", "local")
+ON_DEV = TEST_TARGET == "dev"
+# 테스트가 만든 기업·상품 이름 앞에 붙인다. dev에서 사람이 만든 데이터와 구분한다.
+NAME_PREFIX = "[QA]"
+
 # 테스트 환경 전용 더미 값. docker-compose.test.yml·scripts/test-env.sh의 기본값과 같다(127.0.0.1에만 열리는 임시 환경).
+# dev는 워크플로가 qa Environment dev의 Secret으로 넣는다.
 JWT_SECRET = os.environ.get("JWT_SECRET", "qa-test-only-jwt-secret-0123456789abcdef")
 OPERATOR_PASSWORD = os.environ.get("OPERATOR_PASSWORD", "qa-test-only-operator-pw")
+OPERATOR_LOGIN_ID = os.environ.get("OPERATOR_LOGIN_ID", "qa_operator")  # test-data/seed.sql
 # DB 접속 정보. 이벤트·주문 저장 결과를 직접 조회한다. 환경변수 이름은 libpq 표준(PGHOST 등)이다.
 DB_CONNECT = {
     "host": os.environ.get("PGHOST", "127.0.0.1"),
@@ -27,6 +37,12 @@ BACKEND_URL = os.environ.get("BACKEND_URL", "http://localhost:8080")
 AI_URL = os.environ.get("AI_URL", "http://localhost:8000")
 API = f"{BACKEND_URL}/api/v1"
 TIMEOUT_SECONDS = 10
+
+
+def skip_on_dev(reason: str) -> None:
+    """dev 서버에서는 확인할 수 없는 단계면 시나리오를 건너뛴다. local에서는 아무것도 하지 않는다."""
+    if ON_DEV:
+        pytest.skip(f"dev에서 확인할 수 없음: {reason}")
 
 
 def api(method: str, path: str, token: str | None = None, **kwargs) -> requests.Response:
@@ -123,7 +139,7 @@ def signup_company() -> dict:
     """새 기업을 가입시키고 {accessToken, company}를 돌려준다. 사업자번호는 가짜 숫자 10자리, 아이디는 무작위다."""
     password = uuid.uuid4().hex
     body = {
-        "name": "QA 테스트 기업",
+        "name": f"{NAME_PREFIX} 테스트 기업",
         "bizRegNo": fake_biz_reg_no(),
         "loginId": f"qa_{uuid.uuid4().hex[:8]}",
         "password": password,
@@ -135,8 +151,8 @@ def signup_company() -> dict:
 
 
 def operator_token() -> str:
-    """시드 운영자(qa_operator)로 로그인해 accessToken을 돌려준다."""
-    response = api("POST", "/operators/login", json={"loginId": "qa_operator", "password": OPERATOR_PASSWORD})
+    """시드 운영자(OPERATOR_LOGIN_ID, 기본 qa_operator)로 로그인해 accessToken을 돌려준다."""
+    response = api("POST", "/operators/login", json={"loginId": OPERATOR_LOGIN_ID, "password": OPERATOR_PASSWORD})
     assert response.status_code == 200, response.text
     return response.json()["accessToken"]
 
@@ -151,7 +167,7 @@ def create_draft(company_token: str, entry_path: str = "direct", **revision_over
     draft_id = created.json()["id"]
     image = api("POST", "/product-images", token=company_token, files={"file": ("qa.png", TINY_PNG, "image/png")})
     assert image.status_code == 201, image.text
-    name = f"QA 등록 상품 {uuid.uuid4().hex[:8]}"
+    name = f"{NAME_PREFIX} 등록 상품 {uuid.uuid4().hex[:8]}"
     revision = {
         "name": name,
         "categoryId": SEED_LEAF_CATEGORY_ID,
@@ -169,19 +185,43 @@ def create_draft(company_token: str, entry_path: str = "direct", **revision_over
     return {"id": draft_id, "name": name, "price": revision["price"]}
 
 
+# 테스트가 진열한 상품. 세션이 끝나면 내린다(conftest의 hide_listed_products). dev 장보기에 테스트 상품이 남지 않게 한다.
+_REVIEW_OWNERS: dict[str, str] = {}  # 심사 ID → 진열을 요청한 기업 토큰
+LISTED_PRODUCTS: list[tuple[str, str]] = []  # (기업 토큰, 상품 ID)
+
+
 def submit_draft(company_token: str, draft_id: str) -> str:
     """진열을 요청하고 심사 ID(productReviewId)를 돌려준다. 이 뒤 등록 건 상태는 pending이다."""
     response = api("POST", f"/product-drafts/{draft_id}/submit", token=company_token,
                    headers={"Idempotency-Key": f"qa-submit-{uuid.uuid4()}"})
     assert response.status_code == 201, response.text
-    return response.json()["productReviewId"]
+    review_id = response.json()["productReviewId"]
+    _REVIEW_OWNERS[review_id] = company_token
+    return review_id
 
 
 def approve_review(review_id: str) -> str:
     """운영자가 심사를 승인하고 진열된 상품 ID를 돌려준다."""
     response = api("POST", f"/operator/product-reviews/{review_id}/approve", token=operator_token())
     assert response.status_code == 200, response.text
-    return response.json()["productId"]
+    product_id = response.json()["productId"]
+    if review_id in _REVIEW_OWNERS:
+        LISTED_PRODUCTS.append((_REVIEW_OWNERS[review_id], product_id))
+    return product_id
+
+
+def hide_listed_products() -> list[str]:
+    """테스트가 진열한 상품을 모두 내린다(PATCH /company/products/{id}, ROC-131). 내리지 못한 상품 ID를 돌려준다.
+
+    테스트가 이미 내린 상품은 다시 내려도 hidden 그대로라 결과만 확인한다.
+    """
+    failed = []
+    for token, product_id in LISTED_PRODUCTS:
+        response = api("PATCH", f"/company/products/{product_id}", token=token, json={"status": "hidden"})
+        if response.status_code != 200:
+            failed.append(f"{product_id} ({response.status_code})")
+    LISTED_PRODUCTS.clear()
+    return failed
 
 
 def list_new_product(company_token: str) -> dict:
@@ -193,7 +233,8 @@ def list_new_product(company_token: str) -> dict:
 
 # ---- AI 작업 ----
 
-JOB_TIMEOUT_SECONDS = 60  # mock이라 몇 초면 끝난다. 1차 분석은 조회할 때 backend가 네이버 조회(키 없음 → failed)를 이어 한다.
+# local은 LLM mock이라 몇 초면 끝난다. dev는 실제 LLM·네이버 조회라 길게 잡는다(워크플로가 지정).
+JOB_TIMEOUT_SECONDS = float(os.environ.get("AI_JOB_TIMEOUT_SECONDS", "60"))
 AI_CONTAINER = os.environ.get("AI_CONTAINER", "naeil-qa-ai-1")  # docker-compose.test.yml의 name: naeil-qa
 AI_INSIGHT_LOG = '"POST /ai/v1/insights '  # uvicorn 접근 로그 한 줄의 요청 부분
 
@@ -215,5 +256,6 @@ def ai_insight_requests() -> int:
 
     ponytail: 컨테이너 전체 줄 수라 같은 환경에 다른 테스트가 동시에 인사이트를 요청하면 차이가 틀어진다. CI는 순서대로 돌아 문제없다.
     """
+    skip_on_dev("AI 서버 접근 로그(dev AI 서버는 외부에 열려 있지 않음)")
     logs = subprocess.run(["docker", "logs", AI_CONTAINER], capture_output=True, text=True, check=True)
     return (logs.stdout + logs.stderr).count(AI_INSIGHT_LOG)

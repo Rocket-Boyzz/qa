@@ -27,6 +27,10 @@ python3 -m venv .venv && .venv/bin/pip install -r api-tests/requirements.txt   #
 | `BACKEND_FEATURES_DIR` | backend `.feature` 복사본 폴더(미구현 시나리오 skip 판단) | `../backend/src/test/resources/features` |
 | `BACKEND_URL`, `AI_URL` | 대상 서버 주소 | `http://localhost:8080`, `http://localhost:8000` |
 | `PGHOST` `PGPORT` `PGDATABASE` `PGUSER` `PGPASSWORD` | DB 접속 정보(이벤트·주문 저장 결과 조회) | `127.0.0.1:5432`, `naeil`, 더미 비밀번호(`support.py`) |
+| `TEST_TARGET` | 대상 환경. `dev`면 dev에서 할 수 없는 단계(DB 직접 조회, AI 서버 로그, 네이버 키 없음 전제)를 이유와 함께 건너뛴다 | `local` |
+| `OPERATOR_LOGIN_ID` | 시드 운영자 아이디 | `qa_operator` |
+| `AI_JOB_TIMEOUT_SECONDS` | AI 작업 완료를 기다리는 시간. dev(실제 LLM)는 워크플로가 늘린다 | `60` |
+| `RESULTS_DIR` | 있으면 시나리오별 결과를 `api.json`으로 남긴다(`scripts/results_summary.py`가 TC별 표로 바꿈) | 없음 |
 
 | 파일 | 내용 |
 |---|---|
