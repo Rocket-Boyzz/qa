@@ -73,6 +73,26 @@ Feature: AI 인사이트 검증
       | 적정** 가격을 확인합니다.  |
       | **적정**가는 4,500원입니다 |
 
+  # 기준: 항목별 charts가 false면 그 항목은 문장만 보이고 차트를 그리지 않는다. charts가 없는 이전 저장 결과는 차트를 그린다(ADR-061, frontend InsightReport isChartAllowed)
+  # 메모: 차트 숫자는 backend 대시보드 지표로 그린다. 인사이트 결과에는 차트 데이터가 없다. 화면 차트 이름은 frontend InsightReport.tsx
+  @TC-AI-032 @P1 @FR-042 @FE
+  Scenario: 차트 표시 여부가 false인 항목은 인사이트 리포트에서 차트 없이 문장만 보인다
+    Given 인사이트 결과의 charts가 target만 false이고 나머지는 true이고
+    When 기업 K가 상품 A의 AI 인사이트 리포트를 보면
+    Then "핵심 타깃" 항목에 "고객군별 가상 구매 전환율" 차트가 보이지 않고
+    And "관심도·가상 구매 반응" 항목에 "가상 구매 전환율 비교" 차트가 보인다
+
+  # 설계 기법: 예외 흐름 (항목 하나만 잘못 온 결과)
+  # 기준: 결과 안 항목 하나가 빠지거나 형식이 다르면 그 항목만 "이 항목을 불러오지 못했어요."로 보이고 나머지는 그대로 보인다
+  #   (frontend insightContent readInsightContent, frontend ADR 2026-11-10-insight-result-item-fallback)
+  # 메모: 서버는 8개 항목이 모두 채워져야 결과를 내므로(TC-AI-003) 정상 흐름에서는 생기지 않는다. 결과 모양이 어긋나도 리포트 전체가 오류 화면이 되지 않게 하는 방어 동작이다
+  @TC-AI-034 @P2 @FR-042 @FE
+  Scenario: 인사이트 결과의 한 항목만 잘못 오면 그 항목만 대체 문구로 보이고 나머지 항목은 그대로 보인다
+    Given 검사를 모두 통과한 인사이트 결과에서 risk 항목이 빠져 있고
+    When 기업 K가 상품 A의 AI 인사이트 리포트를 보면
+    Then "위험 요인" 항목에 "이 항목을 불러오지 못했어요."가 보이고
+    And "핵심 타깃" 항목에 결과의 target 문장이 보인다
+
   # 설계 기법: 동등 분할 (일치 / 값 불일치 / 집계에 없는 지표)
   @TC-AI-006 @P0 @AIR-007 @AC-11 @NFR-004 @AI
   Scenario Outline: 근거 지표의 값은 집계 결과와 같아야 수치 검사를 통과한다
