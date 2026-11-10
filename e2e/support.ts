@@ -73,3 +73,72 @@ export async function listedProductPrices(playwrightRequest: { newContext(option
     await request.dispose();
   }
 }
+
+// 1×1 PNG. api-tests/support.py TINY_PNG와 같다. 대표 이미지 업로드용.
+const TINY_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+const SEED_LEAF_CATEGORY_ID = 9003; // test-data/seed.sql의 세부 카테고리(수정본은 세부 카테고리만 받는다)
+
+type RequestFactory = { newContext(options: { baseURL: string }): Promise<APIRequestContext> };
+
+/**
+ * 브라우저 컨텍스트를 새 기업으로 로그인시키고, 그 기업의 상품 하나를 등록·진열 요청·운영자 승인까지 마쳐 진열한다.
+ * 흐름은 api-tests/support.py list_new_product와 같다. 운영자 호출은 별도 요청 컨텍스트로 해 브라우저의 기업 로그인 쿠키를 덮어쓰지 않는다.
+ */
+export async function loginCompanyWithListedProduct(context: BrowserContext, playwrightRequest: RequestFactory, baseURL: string): Promise<{ id: string; name: string; price: number }> {
+  const request = context.request;
+  const password = randomUUID().replaceAll('-', '');
+  const loginId = `qa_${randomUUID().slice(0, 8)}`;
+  await expectOk(await request.post('/api/v1/companies', { data: { name: 'QA 테스트 기업', bizRegNo: fakeBizRegNo(), loginId, password, passwordConfirm: password } }));
+  const login = await request.post('/api/v1/companies/login', { data: { loginId, password } });
+  await expectOk(login);
+  const auth = { Authorization: `Bearer ${(await login.json()).accessToken}` };
+
+  const draft = await request.post('/api/v1/product-drafts', { data: { entryPath: 'direct' }, headers: auth });
+  await expectOk(draft);
+  const draftId = (await draft.json()).id;
+  const image = await request.post('/api/v1/product-images', { multipart: { file: { name: 'qa.png', mimeType: 'image/png', buffer: TINY_PNG } }, headers: auth });
+  await expectOk(image);
+  const name = `QA 등록 상품 ${randomUUID().slice(0, 8)}`;
+  const revision = {
+    name, categoryId: SEED_LEAF_CATEGORY_ID, price: 2900, totalAmount: 500, unitLabel: '500g',
+    keyFeatures: '산지에서 바로 보내는 사과', description: 'QA 테스트용 사과 상품 설명', keywords: ['사과'],
+    mainProductImageId: (await image.json()).id,
+  };
+  await expectOk(await request.post(`/api/v1/product-drafts/${draftId}/revisions`, { data: revision, headers: auth }));
+  const submit = await request.post(`/api/v1/product-drafts/${draftId}/submit`, { headers: { ...auth, 'Idempotency-Key': `qa-submit-${randomUUID()}` } });
+  await expectOk(submit);
+  const reviewId = (await submit.json()).productReviewId;
+
+  const side = await playwrightRequest.newContext({ baseURL });
+  try {
+    const operator = await side.post('/api/v1/operators/login', { data: { loginId: OPERATOR_LOGIN_ID, password: OPERATOR_PASSWORD } });
+    await expectOk(operator);
+    const approve = await side.post(`/api/v1/operator/product-reviews/${reviewId}/approve`, { headers: { Authorization: `Bearer ${(await operator.json()).accessToken}` } });
+    await expectOk(approve);
+    return { id: (await approve.json()).productId, name, price: revision.price };
+  } finally {
+    await side.dispose();
+  }
+}
+
+/**
+ * 진열 상품에 소비자 viewers명의 상세 조회를 넣고, 그중 buyers명은 1개씩 바로 구매(가상 주문)한다.
+ * 고유 조회자 = viewers, 고유 가상 구매자 = buyers가 된다. 구매 이벤트는 주문 API가 만든다(api-tests place_order와 같다).
+ * 소비자는 연령대·성별만 가진 가짜 계정이다.
+ */
+export async function addReactions(playwrightRequest: RequestFactory, baseURL: string, product: { id: string; price: number }, viewers: number, buyers: number): Promise<void> {
+  const side = await playwrightRequest.newContext({ baseURL });
+  try {
+    for (let index = 0; index < viewers; index += 1) {
+      const auth = { Authorization: `Bearer ${await signupConsumer(side)}` };
+      const event = { id: randomUUID(), eventType: 'product_view', productId: product.id, presentedPrice: product.price, occurredAt: new Date().toISOString() };
+      await expectOk(await side.post('/api/v1/events', { data: { events: [event] }, headers: auth }));
+      if (index < buyers) {
+        const order = { purchasePath: 'direct', items: [{ productId: product.id, quantity: 1 }], payLabel: '가상 카드' };
+        await expectOk(await side.post('/api/v1/virtual-orders', { data: order, headers: { ...auth, 'Idempotency-Key': `qa-order-${randomUUID()}` } }));
+      }
+    }
+  } finally {
+    await side.dispose();
+  }
+}
