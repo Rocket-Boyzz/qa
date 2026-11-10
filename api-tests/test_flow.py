@@ -5,7 +5,6 @@
 AI 리포트(TC-FLOW-001 ②)와 아이디어 분석 경로(TC-FLOW-002)는 테스트 환경 ai의 LLM mock(LLM_MODE=mock, ai ROC-243)으로 끝난다.
 mock 결과는 입력을 그대로 옮긴 고정 형식이라 문장 품질은 보지 않고, 단계 사이에 값이 이어지는지만 본다.
 """
-import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -14,13 +13,12 @@ from pytest_bdd import given, parsers, scenarios, then, when
 
 from support import (
     SEED_LEAF_CATEGORY_ID, api, approve_review, create_draft, new_event, place_order, post_events, signup_company,
-    signup_consumer, submit_draft,
+    signup_consumer, submit_draft, wait_job,
 )
 
 scenarios("../test-cases/flow.feature")
 
 KST = timezone(timedelta(hours=9))
-JOB_TIMEOUT_SECONDS = 60  # mock이라 몇 초면 끝난다. 1차 분석은 조회할 때 backend가 네이버 조회(키 없음 → failed)를 이어 한다.
 
 
 def _kst_today():
@@ -98,18 +96,6 @@ def listed_since_approval(flow):
     # 진열 중: 목록에 보이고(위 단계) 지표가 계산된다. 수집 시작일은 listedAt(UTC)을 KST 날짜로 바꿔 승인한 날과 비교한다.
     listed_at = datetime.fromisoformat(flow["metrics"]["collection"]["listedAt"].replace("Z", "+00:00"))
     assert listed_at.astimezone(KST).date() == flow["approved_on"]
-
-
-def wait_job(token, job_id):
-    """GET /ai-jobs/{jobId}를 COMPLETED·FAILED가 될 때까지 부른다. 마지막 응답 본문을 돌려준다."""
-    deadline = time.monotonic() + JOB_TIMEOUT_SECONDS
-    while True:
-        response = api("GET", f"/ai-jobs/{job_id}", token=token)
-        assert response.status_code == 200, response.text
-        body = response.json()
-        if body["status"] in ("COMPLETED", "FAILED") or time.monotonic() > deadline:
-            return body
-        time.sleep(1)
 
 
 # ── TC-FLOW-001 ② AI 리포트 ──

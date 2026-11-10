@@ -16,8 +16,13 @@ BACKEND_FEATURES_DIR = Path(
     os.environ.get("BACKEND_FEATURES_DIR") or Path(__file__).resolve().parents[2] / "backend/src/test/resources/features"
 )
 
-# backend에 기능이 아직 없어 실행할 수 없는 qa 전용 시나리오(이름 → 이유). 건너뛴다. 기능이 생기면 step을 연결하고 여기서 지운다.
+# qa Test env에서 실행할 수 없는 @API 시나리오(이름 → 이유). 건너뛴다. 실행할 수 있게 되면 step을 연결하고 여기서 지운다.
+_MOCK_ALWAYS_VALID = "LLM_MODE=mock은 늘 검증을 통과하는 응답만 줘서 qa에서 재현할 수 없음(ai 레포 tests가 확인)"
 QA_PENDING = {
+    "8개 항목 중 하나라도 비어 있으면 스키마 검사에 실패한다": _MOCK_ALWAYS_VALID,
+    "8개 항목이 모두 채워지고 근거 지표가 있으면 스키마 검사를 통과한다": "검사기에 넣을 인사이트를 qa가 정할 수 없음(ai 레포 tests가 확인)",
+    "3번 모두 검증에 실패하면 인사이트를 보여주지 않고 작업을 실패로 끝낸다": _MOCK_ALWAYS_VALID,
+    "AI 인사이트 작업이 실패해도 대시보드 지표는 그대로 조회된다": "LLM mock으로 작업이 늘 COMPLETED라 FAILED 작업을 만들 수 없음(ai를 멈추지 않는 실패 스위치가 필요)",
 }
 
 
@@ -56,7 +61,7 @@ def pytest_bdd_before_scenario(request, feature, scenario):
         pytest.skip("@API 태그가 없는 시나리오(다른 계층에서 실행)")
     pending = QA_PENDING.get(scenario.name)
     if pending:
-        pytest.skip(f"qa 전용 시나리오, {pending}")
+        pytest.skip(f"qa Test env에서 실행 불가: {pending}")
     # backend 복사본 기준 판단은 @BE 시나리오에만 한다. @BE 없는 @API 시나리오(예: flow.feature)는 backend로 복사되지 않는다.
     if "BE" in scenario.tags:
         if scenario.name in BACKEND_TODO_SCENARIOS:

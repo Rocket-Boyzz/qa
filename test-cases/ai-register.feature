@@ -262,6 +262,20 @@ Feature: AI 상품 등록 도우미
     And 트렌드 해석 종합 문장은 "트렌드 조회 불가: 다시 시도해 주세요."이다
     And 모든 카드에 계산 값이 없다
 
+  # 설계 기법: 예외 흐름 (외부 API 실패, 서비스 연결)
+  # 기준: qa Test env의 backend에는 네이버 키가 없어 모든 요소의 조회가 failed로 간다(docs/test-env.md). 위 @AI 시나리오와 같은 결과를
+  #   backend·ai를 붙인 작업 조회 응답(GET /ai-jobs/{jobId})으로 확인한다. LLM 호출 여부는 trend.attempts 0·textSource template, 계산 값은 카드의 weekly·facts로 본다
+  # 메모: ROC-100에서 추가. qa에서 외부 API 실패를 실제로 재현하는 유일한 경우라 @API 시나리오로 따로 뒀다(RTM AIR-013 계층에 API 추가 필요).
+  #   backend에 네이버 mock이 생겨 ok 요소가 나오면 "모든 카드의 상태는 failed다"가 깨지므로 그때 다시 정한다
+  @TC-AIREG-009 @P0 @AIR-013 @AC-04 @API
+  Scenario: 네이버 조회가 모두 실패한 1차 분석 결과의 트렌드 카드에는 수치가 없다
+    When 기업이 한 줄 소개 "매콤한 국물 떡볶이 밀키트"로 1차 분석을 요청하면
+    Then 1차 분석 작업 상태는 COMPLETED다
+    And 모든 카드의 상태는 failed다
+    And 트렌드 해석 LLM은 호출되지 않는다
+    And 트렌드 해석 종합 문장은 "트렌드 조회 불가: 다시 시도해 주세요."이다
+    And 모든 카드에 계산 값이 없다
+
   # 설계 기법: 동등 분할 (조회 실패 / 값 없음)
   # 기준: 화면 문구는 frontend IdeaNaverSection.tsx FAILED_NOTICE·NO_DATA_NOTICE
   @TC-AIREG-009 @P1 @AIR-013 @AC-04 @FE
