@@ -963,6 +963,8 @@ Feature: AI 인사이트 검증
   #   (ai app/budget.py·main.py budget_exceeded, ai #100, ROC-77 결정 2026-11-09)
   # 메모: qa는 2026-11-09 15:39에 NFR-009를 범위에서 제외했지만, 같은 날 16:33 ROC-77이 상한 20달러로 결정했고 2026-11-10 병합·Jira 완료됐다.
   #   최신 결정을 따라 시나리오를 되살렸다(project-context 11-1). 생성 접수 네 곳은 같은 검사를 거치므로 인사이트 접수로 대표한다
+  # 메모: backend가 AI의 503 AI_BUDGET_EXCEEDED를 바꾸지 않고 전달하는지는 backend ROC-185 테스트(ForwardedErrorApiTests·AiServerClientTests)가
+  #   이미 확인하므로 @BE 시나리오를 두지 않는다(2026-11-10)
   @TC-AI-018 @P2 @NFR-009 @AI
   Scenario: 인사이트 요청마다 다시 만든 호출까지 LLM 비용을 기록한다
     Given LLM이 첫 번째 응답에서 가상 구매 전환율을 20%로 인용하고
@@ -1001,16 +1003,6 @@ Feature: AI 인사이트 검증
     And 이번 달 누적 AI 비용이 월 예산 상한 이상이 됐고
     When 작업 J1을 조회하면
     Then 인사이트 작업 상태는 COMPLETED다
-
-  # 기준: AI가 준 오류는 상태·code를 그대로 전달하고, AI가 접수하기 전에 거절되면 보관소에 작업을 남기지 않는다(backend InsightService submitToAi)
-  # 메모: qa Test env에서 AI 예산 상한을 만들 방법이 없어 @API는 붙이지 않았다
-  @TC-AI-018 @P2 @NFR-009 @BE
-  Scenario: AI 서버가 예산 상한으로 거절하면 같은 오류를 그대로 돌려주고 작업을 남기지 않는다
-    Given AI 서버가 인사이트 요청을 503 AI_BUDGET_EXCEEDED로 거절하고
-    When 기업 K가 상품 A의 AI 인사이트를 요청하면
-    Then 응답 상태 코드는 503이다
-    And 오류 코드는 AI_BUDGET_EXCEEDED다
-    And 응답에 작업 ID가 없다
 
   # 기준: 예산 상한은 일시 중단 안내로 보이고 다시 시도 버튼을 두지 않는다. 대시보드 경로는 그대로 둔다(frontend InsightFailureNotice paused, ROC-220)
   @TC-AI-018 @P2 @NFR-009 @FE
