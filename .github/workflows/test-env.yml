@@ -32,6 +32,8 @@ jobs:
     timeout-minutes: 30
     env:
       SRC_DIR: .src
+      # api-tests·e2e가 시나리오별 결과를 남기는 폴더. 마지막 단계가 TC별 표로 실행 요약에 붙인다(scripts/results_summary.py).
+      RESULTS_DIR: ${{ github.workspace }}/results
     steps:
       - name: Check secret
         env:
@@ -131,6 +133,10 @@ jobs:
         env:
           FRONTEND_FEATURES_DIR: ${{ github.workspace }}/.src/frontend/src/features
         run: npm test
+
+      - name: Results by TC
+        if: ${{ !cancelled() }}
+        run: python3 scripts/results_summary.py "$RESULTS_DIR" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Playwright report
         if: failure()

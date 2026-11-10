@@ -13,6 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 통합 테스트(`api-tests/`)와 E2E(`e2e/`)가 실제로 돈다. 실행법·결과 읽는 법은 `README.md`, 환경 세부(시드 데이터, 소비자 토큰, 외부 호출 차단)는 `docs/test-env.md`가 원본이다.
 
 - **Test env**(`.github/workflows/test-env.yml`): 수동 실행만 있다. 개발 레포 4개의 브랜치를 골라 소스로 빌드해 띄우고 ③ 통합 테스트 → ④ E2E를 돌린다. Secret은 `APP_REPOS_TOKEN` 하나.
+- **Test dev**(`.github/workflows/test-dev.yml`): 배포된 dev 서버에 같은 테스트를 빌드 없이 돌린다. infra Deploy dev 성공 뒤 자동, 수동도 된다. 값은 qa Environment `dev`(DEV_BASE_URL, JWT_SECRET, OPERATOR_PASSWORD). `TEST_TARGET=dev`면 DB 직접 조회·AI 서버 로그 단계를 건너뛰고, 진열한 테스트 상품은 끝에 내린다(`docs/test-env.md` "dev 서버 대상").
 - **로컬**: `scripts/test-env.sh up` → `python -m pytest api-tests -rs` → `cd e2e && npm test` → `scripts/test-env.sh down`. 소스와 `.feature` 복사본은 옆 폴더(`../backend` 등)를 읽으니, 결과는 그 폴더의 체크아웃 브랜치를 따른다.
 - **`api-tests/`**(pytest-bdd): `.feature` 하나에 `test_<영역>.py` 하나. 테스트 파일이 없는 `.feature`는 수집되지 않는다. `@API`가 아닌 시나리오, `QA_PENDING`, backend 복사본이 `@todo`이거나 없는 `@BE` 시나리오는 `conftest.py`가 건너뛴다.
 - **`e2e/`**(playwright-bdd): 문장 연결 코드는 `e2e/steps/steps.ts`. frontend 복사본이 `@todo`이거나 없으면 건너뛰고, `@todo`가 빠졌는데 연결 코드가 없으면 실패한다.
