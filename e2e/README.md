@@ -32,7 +32,7 @@ npx playwright show-report                               # HTML 리포트
 | `playwright.config.ts` | `@E2E`만 선택, 연결 코드 없는 시나리오는 실행 시 실패(단 skip 대상 제외), 실패 시 trace·스크린샷 |
 | `fixtures.ts` | frontend 복사본 기준 skip 규칙 |
 | `support.ts` | 가입용 토큰 서명, 역할별 계정 만들기·로그인(API) — `api-tests/support.py`를 옮긴 것 |
-| `steps/steps.ts` | TC-AUTH-006, TC-SHOP-016 연결 코드 |
+| `steps/steps.ts` | TC-AUTH-006, TC-SHOP-013·014·016, TC-DASH-016, TC-AI-016 연결 코드 |
 
 ### skip 규칙
 
