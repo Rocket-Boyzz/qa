@@ -20,7 +20,7 @@ BACKEND_FEATURES_DIR = Path(
 _MOCK_ALWAYS_VALID = "LLM_MODE=mock은 늘 검증을 통과하는 응답만 줘서 qa에서 재현할 수 없음(ai 레포 tests가 확인)"
 QA_PENDING = {
     "8개 항목 중 하나라도 비어 있으면 스키마 검사에 실패한다": _MOCK_ALWAYS_VALID,
-    "8개 항목이 모두 채워지고 근거 지표가 있으면 스키마 검사를 통과한다": "검사기에 넣을 인사이트를 qa가 정할 수 없음(ai 레포 tests가 확인)",
+    "8개 항목과 charts가 모두 채워지고 근거 지표가 있으면 스키마 검사를 통과한다": "검사기에 넣을 인사이트를 qa가 정할 수 없음(ai 레포 tests가 확인)",
     "3번 모두 검증에 실패하면 인사이트를 보여주지 않고 작업을 실패로 끝낸다": _MOCK_ALWAYS_VALID,
     "AI 인사이트 작업이 실패해도 대시보드 지표는 그대로 조회된다": "LLM mock으로 작업이 늘 COMPLETED라 FAILED 작업을 만들 수 없음(ai를 멈추지 않는 실패 스위치가 필요)",
 }
