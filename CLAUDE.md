@@ -16,7 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **로컬**: `scripts/test-env.sh up` → `python -m pytest api-tests -rs` → `cd e2e && npm test` → `scripts/test-env.sh down`. 소스와 `.feature` 복사본은 옆 폴더(`../backend` 등)를 읽으니, 결과는 그 폴더의 체크아웃 브랜치를 따른다.
 - **`api-tests/`**(pytest-bdd): `.feature` 하나에 `test_<영역>.py` 하나. 테스트 파일이 없는 `.feature`는 수집되지 않는다. `@API`가 아닌 시나리오, `QA_PENDING`, backend 복사본이 `@todo`이거나 없는 `@BE` 시나리오는 `conftest.py`가 건너뛴다.
 - **`e2e/`**(playwright-bdd): 문장 연결 코드는 `e2e/steps/steps.ts`. frontend 복사본이 `@todo`이거나 없으면 건너뛰고, `@todo`가 빠졌는데 연결 코드가 없으면 실패한다.
-- `performance/`(JMeter), `postman/`은 아직 README만 있다. 명령을 지어내지 말고 각 README와 `docs/test-plan.md`를 따른다.
+- `performance/`: 대시보드 표시 시간(TC-DASH-015)은 `performance/dashboard.sh`(JMeter·Playwright)로 잰다. 이벤트 수집률(TC-EVT-007) 스크립트와 `postman/`은 아직 없다. 명령을 지어내지 말고 각 README와 `docs/test-plan.md`를 따른다.
 
 ## 문서 흐름
 
