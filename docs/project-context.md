@@ -79,7 +79,7 @@
 ## 8. AI 서버 (에이전트 4개, 그래프 3개)
 | API | 그래프 | 주요 오류 코드 |
 |---|---|---|
-| `POST /idea-analyses` (202 + jobId) | 1차: 입력 검증 → 분류 → 키워드 1-3개 → 네이버 트렌드 | 400 ONE_LINER_REQUIRED, 422 CATEGORY_UNMAPPED, 502 TREND_API_FAILED, 503 AI_UNAVAILABLE / AI_BUDGET_EXCEEDED |
+| `POST /idea-analyses` (202 + jobId) | 1차: 입력 검증 → 분류 → 키워드 최대 5개(11-1) → 네이버 트렌드 | 400 ONE_LINER_REQUIRED, 422 CATEGORY_UNMAPPED, 502 TREND_API_FAILED, 503 AI_UNAVAILABLE / AI_BUDGET_EXCEEDED |
 | `POST /intro-drafts` | 2차: 입력 검증 → 설명 초안 → 금지어 + unknownNumbers | 400 REQUIRED_FIELD_MISSING, 503 |
 | `POST /insights` | 집계 조회 → 7항목 → schema·numbers·bannedPhrases·smallSample → 실패 시 재생성 | 400 INVALID_RANGE, 422 NO_DATA, 422 INSIGHT_VALIDATION_FAILED, 503 |
 | `GET /jobs/{jobId}` | CREATED·RUNNING·COMPLETED·FAILED | 404 JOB_NOT_FOUND |
@@ -108,7 +108,7 @@
 | 지표 정확도 | 원천 재계산과 100% 일치 |
 | AI 인용 수치 일치율 | 100%, 검증 시나리오 10종 중 9종 이상 핵심 패턴 식별 |
 | AI 등록 정확도 | 30건 중 90% 이상 필수 항목 충족 |
-| 대시보드 응답 | 3초 이내 (NFR-010) |
+| 대시보드 표시 | 3초 이내, 화면에 보일 때까지(AI 인사이트 제외), 동시 5명 (NFR-010) |
 | 반응형·접근성 | 360px에서 소비자 핵심 흐름, 키보드 포커스·레이블·차트 수치 텍스트 |
 | 베타 | 방문자 200명, 카테고리별 테스트 상품 10개+, 상품당 고유 조회자 100명+ |
 | 기업 평가 | 실무자 3명 이상, 2명 이상 활용 의향 |
@@ -135,6 +135,9 @@
 | 소비자 주문 내역 | 정의 없음 | **Must**: 본인 가상 주문 내역 조회 | MVP, 화면 흐름도(SCR-011) |
 | AI 결과 저장 | 아키텍처 문서: PostgreSQL에 저장 | **저장하지 않음**. 기업이 고친 최종본만 productRevision에 | 스키마, API 명세 |
 | AI 실행 방식 | 동기 호출, WAITING 상태 | **비동기**(202 + jobId), 상태 CREATED·RUNNING·COMPLETED·FAILED | API 명세(D-04) |
+| 대시보드 3초(NFR-010) | "3초 이내 표시"만 있음 | **화면에 보일 때까지** 3초. AI 인사이트는 진행 상태 표시라 제외 | 2026-11-10 확인 |
+| 성능 측정 동시 사용자 | 정의 없음 | **5명**(대시보드 조회·이벤트 수집 공통). 1명당 요청 수·지속 시간은 미정 | 2026-11-10 확인 |
+| 1차 분석 키워드 수(FR-009) | AI API 명세: 1-3개 | **최대 5개**(ai 구현과 같음). LLM을 쓸 수 없을 때는 소개 낱말 3개 | 2026-11-10 확인 |
 | 기업 가입 확인 | 국세청 조회 | 사업자번호 **형식·중복만** 확인. 국세청 진위 확인은 Should | MVP, 스키마 |
 | 기존 상품 수집 | 네이버 쇼핑 검색 API / 크롤링 혼재 | **허용된 쇼핑몰 공개 페이지 수집**(기획서). 운영 기준은 아직 문서 간 통일 전 | 기획서, MVP. 13장 미확정 |
 
