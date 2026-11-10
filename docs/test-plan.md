@@ -160,6 +160,9 @@ feature/*  ──PR──▶  develop  ──▶  release/*  ──▶  main
 - QA의 주 무대는 **develop**입니다. main에서 버그가 발견되면 QA 단계에서 놓친 것입니다.
 - 실패를 재현할 수 있도록, 테스트 환경에 배포된 각 레포의 커밋 SHA 또는 이미지 태그를 기록합니다.
 - JMeter 부하 테스트와 실제 LLM을 호출하는 AI 평가는 비용과 시간 때문에 매 PR이 아니라 release 단계나 주요 변경 시 실행합니다.
+- 실제 LLM을 부르는 AI 평가 예산은 **평가 전용 총 20달러**입니다([ADR-062](https://rocket-boyzz.atlassian.net/wiki/spaces/VZCMZ/pages/14581762), 2026-11-10 확정). dev·운영 서비스 비용은 포함하지 않습니다.
+  - 실행: ai 저장소 `evals/`(인사이트 평가·반복 실행·등록 경로 평가). 키는 로컬 `ai/.env`를 셸로만 읽고, 실행 한 번의 상한은 `--max-cost`(기본 2달러, 시작 차단)입니다.
+  - 누적 사용액: ai `docs/eval/` 결과 문서에 적힌 비용의 합으로 관리하고 OpenAI 대시보드 청구액과 가끔 대조합니다. 2026-11-10까지 약 0.20달러(인사이트 LLM 호출 1번 약 0.0009달러).
 
 ## 7. QA 테스트 실행 흐름
 
@@ -260,8 +263,8 @@ GitHub Actions 임시 컴퓨터(Ubuntu) 1대
 | 예시 | 실제 | 이유 |
 |---|---|---|
 | `ghcr.io/rocket-boyzz/*:develop` 이미지 | infra의 Dockerfile로 소스에서 `build` | 이미지는 ECR에 올라가고 qa가 받을 권한이 없다. 소스 빌드로 ref를 골라 테스트할 수 있다 |
-| ai `LLM_MODE: mock` | 환경변수 없음, `OPENAI_API_KEY`도 넘기지 않음 | ai 서버에 LLM 호출 코드와 mock 스위치가 아직 없다 |
-| `AI_URL: http://ai:8000` | 넣지 않음 | backend에 AI 서버 주소 환경변수가 아직 없다 |
+| ai `LLM_MODE: mock` | 같음. `OPENAI_API_KEY`는 넘기지 않음 | ai ROC-243으로 mock 스위치가 생겼다(2026-11-09) |
+| `AI_URL: http://ai:8000` | `AI_BASE_URL: http://ai:8000` | backend의 실제 환경변수 이름(ROC-234) |
 | frontend `3000:80` | 넣지 않음 | frontend 이미지 빌드 방법이 없다. ROC-73에서 추가 |
 
 ### 외부 서비스는 가짜(mock)로 바꿉니다
@@ -273,7 +276,7 @@ GitHub Actions 임시 컴퓨터(Ubuntu) 1대
 | LLM | 정해진 답을 돌려주는 가짜 | release 전 AI 품질 평가 (NFR-004, NFR-005) |
 | 네이버 API | 저장해 둔 응답을 돌려주는 가짜 | 연동 확인할 때만 |
 
-ai 서버에 가짜로 바꾸는 설정 스위치(예: `LLM_MODE=mock`)가 필요합니다. 네이버 API는 호출 주체가 backend로 바뀌었으므로(ADR-025, 2026-10-30) 스위치도 backend에 필요합니다. 두 서버 모두 외부 호출 코드가 아직 없어 스위치가 없습니다(2026-10-30 확인). 그때까지는 API 키를 넣지 않아 실제 호출을 막습니다(`test-env.md`).
+ai 서버는 `LLM_MODE=mock`으로 LLM 대신 입력을 그대로 인용한 고정 형식 응답을 씁니다(ai ROC-243, 2026-11-09). 네이버 API는 호출 주체가 backend(ADR-025)인데 backend에는 아직 가짜 스위치가 없어, 키를 넣지 않아 실제 호출을 막습니다. 이때 네이버 결과 항목은 모두 failed로 갑니다(`test-env.md`).
 
 ### 다른 방식과 비교
 
@@ -348,7 +351,8 @@ test-cases/*.feature  어떻게 확인할지 (Gherkin)
 ### 테스트 환경
 - [x] 각 서비스 `Dockerfile`: infra 레포에 있다(ROC-140). GHCR 업로드 대신 qa가 소스에서 빌드하기로 했다(ROC-72, `test-env.md`)
 - [x] backend·ai 헬스체크 주소: backend `/actuator/health`, ai `/health`
-- [ ] ai·backend의 LLM·네이버 API 가짜 모드 스위치 (두 서버에 외부 호출 코드가 아직 없어 스위치도 없음, 2026-10-30 확인)
+- [x] ai LLM 가짜 모드 스위치 `LLM_MODE=mock` (ai ROC-243, 2026-11-09)
+- [ ] backend 네이버 API 가짜 모드 스위치 (지금은 키를 넣지 않아 항목이 모두 failed로 감)
 - [x] `docker-compose.test.yml` 작성 (`qa` 레포, ROC-72). Actions 첫 실행으로 확인 전
 - [ ] `qa` 테스트 실행 방식 단계 (수동 → 정기 → 병합 시 자동)
 
