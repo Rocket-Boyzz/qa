@@ -350,7 +350,7 @@ Feature: AI 상품 등록 도우미
 
   # 기준: 화면 문구는 frontend IdeaNaverSection.tsx("연령별 클릭 비중")
   # 메모: "연령 구간이 서비스 연령대와 다를 수 있다"는 안내 문장은 쓰지 않기로 했다(2026-11-09 결정).
-  #   frontend IdeaResultPage.tsx AGE_NOTE("이 결과를 읽을 때" 접힌 영역)에 아직 있어 빼야 한다
+  #   frontend #151(ROC-251)에서 IdeaResultPage.tsx AGE_NOTE("이 결과를 읽을 때" 접힌 영역)를 뺐다
   @TC-AIREG-018 @P1 @FR-012 @FE
   Scenario: 트렌드 카드에 연령별 클릭 비중이 보이고 구매자 비율이 아니라는 안내가 보인다
     Given "트러플" 트렌드 카드의 연령별 클릭 비중이 10대 5%, 20대 15%, 30대 30%, 40대 25%, 50대 15%, 60대 이상 10%이고
