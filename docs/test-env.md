@@ -114,6 +114,21 @@ backend는 `AI_BASE_URL=http://ai:8000`으로 ai 컨테이너를 부릅니다(`d
 - self-hosted는 실행 뒤에도 컨테이너가 남으므로 Test env 마지막 단계가 `scripts/test-env.sh down`으로 내린다. Docker 이미지는 쌓이니 가끔 `docker system prune -af`로 정리한다
 - runner가 하나면 작업을 하나씩 처리한다. Test env는 고정 포트를 써서 같은 PC에서 두 개가 동시에 돌면 부딪힌다
 
+#### 맥미니 runner 준비 (2026-11-11 해 둠)
+
+조직 runner `macmini-1`(라벨 `macmini`, Settings > Actions > Runners). 맥미니 M4·24GB, 사용자 `parktaejung`의 `~/actions-runner`에 로그인 사용자 서비스(`./svc.sh`)로 돈다.
+
+- Docker: OrbStack(로그인 시 시작, 메모리 12GB). `docker`가 `~/.orbstack/bin`에 있어 runner의 `~/actions-runner/.path` 맨 앞에 넣었다
+- Python: `actions/setup-python`은 macOS에서 설치 위치를 `/Users/runner/hostedtoolcache`로 고정하고 `sudo installer`로 설치한다. runner는 sudo 비밀번호를 넣을 수 없어서 한 번 손으로 준비했다
+  ```bash
+  sudo mkdir -p /Users/runner/hostedtoolcache && sudo chown -R parktaejung:staff /Users/runner
+  # setup-python이 받는 python-versions 릴리스(python-<버전>-darwin-arm64.tar.gz)를 풀고 그 폴더에서(터미널에서 sudo 비밀번호 입력)
+  AGENT_TOOLSDIRECTORY=/Users/runner/hostedtoolcache bash setup.sh
+  ```
+  지금 3.13.17이 있다. 워크플로의 `python-version`을 바꾸면 그 버전도 같은 방법으로 넣어야 한다(없으면 setup-python 단계에서 `sudo: a password is required`로 실패). 비밀번호 없는 sudo는 모든 워크플로에 root를 주는 셈이라 쓰지 않는다
+- FileVault가 켜져 있어 자동 로그인을 쓸 수 없다. 재부팅·정전 뒤에는 누군가 로그인해야 runner와 OrbStack이 뜬다(그동안은 위처럼 변수를 지워 GitHub 서버로)
+- runner를 더 두려면(최대 2~3개) 폴더를 따로 만들어 `config.sh`를 이름만 `macmini-2`로 다시 실행한다. 등록 토큰은 `gh api -X POST orgs/Rocket-Boyzz/actions/runners/registration-token -q .token`(조직 관리자, `admin:org` 권한)으로 받으면 화면에 남지 않는다
+
 ### GitHub Secret (qa 레포에 등록)
 
 | 이름 | 용도 | 만드는 법 |
@@ -183,6 +198,7 @@ infra 담당은 backend 서버에서 `psql`에 `-v operator_hash='<해시>'`를 
 | `api-tests/` 전체 | 2026-11-03 develop(backend·frontend·ai·infra 최신)으로 실행: **37 passed, 17 skipped, 0 failed**(약 23초). skipped 17개는 backend `@todo`·복사본에 없는 시나리오와, 실제 오늘이 "오늘이 2026-11-15이고"보다 이른 TC-DASH-008 주별 퍼널 1건(backend 시계를 바꿀 수 없어 그날 이후 자동 실행. 날짜를 14일 앞당긴 임시 사본으로 로직은 통과 확인). 2000명 시나리오(TC-DASH-004 사사오입)는 가입·조회를 병렬 호출해 몇 초 안에 끝난다. backend ROC-172(수정본 필수값 `keyFeatures`·`description`)와 ROC-126(xfail 제거)을 반영했다 |
 | frontend 컨테이너와 `e2e/` | 로컬에서 실제 실행함. `up`(frontend 포함) 뒤 `npm test`: **8 passed, 11 skipped**(TC-AUTH-006 7행, TC-SHOP-016 통과. 나머지는 frontend 복사본에서 `@todo`이거나 없음). frontend가 구현했는데(`@todo` 없음) 연결 코드가 없으면 실패하는 것도 확인함 |
 | `test-dev.yml`(dev 서버) | 실행함. 2026-11-11 develop 기준 run 42936438543: **API 14 passed · 0 failed**, **E2E 14 passed · 0 failed**. dev라서 건너뛴 API 35개(DB 직접 조회 32, AI 서버 로그·헬스 2, 네이버 실패 전제 1). 진열한 테스트 상품 정리 실패 0 |
+| 맥미니 runner(`QA_RUNS_ON=["self-hosted","macmini"]`) | 실행함(2026-11-11). Test env run 42979269099: API 48 passed, E2E 14 passed(GitHub 서버와 같음). Test dev run 42979281971: API 14 passed는 같고, E2E는 frontend ROC-282가 `@todo`를 지운 시나리오 17개의 연결 코드가 없어 `Missing step`으로 실패(runner와 무관) |
 
 ## 후속
 
