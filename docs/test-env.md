@@ -124,7 +124,9 @@ backend는 `AI_BASE_URL=http://ai:8000`으로 ai 컨테이너를 부릅니다(`d
 | `macmini-2` | `~/actions-runner-2` | `macmini` | 다른 레포 CI |
 
 - qa 작업은 `qa` 라벨로 `macmini-1`에만 보낸다. Test env의 고정 포트가 같은 PC에서 겹치지 않게 하려는 것이다
-- frontend·backend·ai·PoC `ci.yml`은 조직 변수 `CI_RUNS_ON`(지금 `["self-hosted","macmini"]`)을 따른다. 맥미니가 꺼져 있으면 `gh variable delete CI_RUNS_ON --org Rocket-Boyzz`로 모두 GitHub 서버로 돌아간다
+- frontend·backend·ai의 `ci.yml`·`request-dev-deploy.yml`과 infra `deploy-dev.yml`은 각 레포 변수 `CI_RUNS_ON`(지금 `["self-hosted","macmini"]`)을 따른다. 조직이 Free 플랜이라 비공개 레포는 조직 변수를 읽지 못해서 레포마다 둔다. 맥미니가 꺼져 있으면 레포마다 지운다:
+  `for r in frontend backend ai infra; do gh variable delete CI_RUNS_ON -R Rocket-Boyzz/$r; done`
+- infra Deploy dev용으로 Homebrew `bash`(5.x, 스크립트의 `declare -A`·`mapfile`)와 `awscli`를 설치했다. 이미지는 dev EC2(x86_64)에 맞춰 `linux/amd64`로 빌드한다(OrbStack 에뮬레이션)
 
 - Docker: OrbStack(로그인 시 시작, 메모리 12GB). `docker`가 `~/.orbstack/bin`에 있어 runner의 `~/actions-runner/.path` 맨 앞에 넣었다
 - Python: `actions/setup-python`은 macOS에서 설치 위치를 `/Users/runner/hostedtoolcache`로 고정하고 `sudo installer`로 설치한다. runner는 sudo 비밀번호를 넣을 수 없어서 한 번 손으로 준비했다
