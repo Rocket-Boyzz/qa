@@ -110,7 +110,7 @@ backend는 `AI_BASE_URL=http://ai:8000`으로 ai 컨테이너를 부릅니다(`d
 
 ## dev 서버 대상 (test-dev.yml)
 
-배포된 dev 서버(`https://naeil-market.kro.kr`, infra `docs/deploy-dev.md`)에 같은 api-tests·e2e를 돌립니다. 워크플로 `.github/workflows/test-dev.yml`(Actions > **Test dev**)은 빌드하지 않고 dev 주소로 바로 테스트합니다. infra **Deploy dev**가 성공하면 배포한 커밋을 입력으로 이 워크플로를 부르고, 수동 실행도 됩니다. 결정(2026-11-10): 소비자는 dev 서명 키로 가입용 토큰을 서명해 만든다, AI 시나리오도 실제 LLM으로 모두 돌린다, 테스트 데이터는 [QA] 이름 + 끝에 내리기, 배포 뒤 자동 실행.
+배포된 dev 서버(`https://naeil-market.kro.kr`, infra `docs/deploy-dev.md`)에 같은 api-tests·e2e를 돌립니다. 워크플로 `.github/workflows/test-dev.yml`(Actions > **Test dev**)은 빌드하지 않고 dev 주소로 바로 테스트합니다. Actions > **Test dev** > Run workflow로 수동 실행합니다(입력은 `.feature` 복사본을 읽을 backend·frontend 브랜치, 기본 `develop`). 결정(2026-11-10): 소비자는 dev 서명 키로 가입용 토큰을 서명해 만든다, AI 시나리오도 실제 LLM으로 모두 돌린다, 테스트 데이터는 [QA] 이름 + 끝에 내리기. 배포 뒤 자동 실행은 하지 않기로 했다(2026-11-11).
 
 | | 임시 환경(test-env.yml) | dev 서버(test-dev.yml) |
 |---|---|---|
@@ -146,19 +146,11 @@ printf %s "$OPERATOR_PASSWORD" | gh secret set OPERATOR_PASSWORD --env dev -R Ro
 PASSWORD="$OPERATOR_PASSWORD" python3 -I scripts/spring_scrypt.py   # 출력한 해시만 infra 담당에게 전달
 ```
 
-infra 담당은 backend 서버에서 `psql`에 `-v operator_hash='<해시>'`를 주고 `test-data/seed.sql`을 실행한다(`on conflict do nothing`이라 다시 실행해도 같다).
+infra 담당은 backend 서버에서 `psql`에 `-v operator_hash='<해시>'`를 주고 `test-data/seed.sql`을 실행한다(`on conflict do nothing`이라 다시 실행해도 같다). 해시에 `$`가 있어 작은따옴표로 감싼다. 비밀번호를 바꾸면 시드는 기존 계정을 덮어쓰지 않으므로 `update operator set "passwordHash" = '<새 해시>' where "loginId" = 'qa_operator';`를 실행한다.
 
-**3. 배포 뒤 자동 실행** (infra 레포). Deploy dev 마지막에 이 워크플로를 부르는 단계를 더한다. qa에 대한 **Actions: Read and write**만 준 fine-grained 토큰을 infra Secret(예: `QA_ACTIONS_TOKEN`)으로 둔다(Contents 쓰기는 주지 않는다).
+2026-11-11 적재함(카테고리 3·이미지 2·상품 2·운영자 1). qa Environment `dev`의 `JWT_SECRET`도 같은 날 등록됐다.
 
-```yaml
-- name: Run qa dev tests
-  env:
-    GH_TOKEN: ${{ secrets.QA_ACTIONS_TOKEN }}
-  run: |
-    gh workflow run test-dev.yml -R Rocket-Boyzz/qa --ref develop \
-      -f backend_ref=<배포한 backend 커밋> -f frontend_ref=<배포한 frontend 커밋> \
-      -f deploy_run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-```
+배포 뒤 자동 실행(infra Deploy dev가 이 워크플로를 부르는 방식)은 하지 않기로 했다(2026-11-11). 필요해지면 qa에 Actions 쓰기 권한만 준 토큰을 infra Secret으로 두고 Deploy dev 끝에 `gh workflow run test-dev.yml -R Rocket-Boyzz/qa --ref develop -f backend_ref=… -f frontend_ref=…`를 더한다.
 
 ### 실행 결과 읽기
 
@@ -176,6 +168,7 @@ infra 담당은 backend 서버에서 `psql`에 `-v operator_hash='<해시>'`를 
 | GitHub Actions 워크플로 | 실행함. Secret `APP_REPOS_TOKEN` 등록 뒤 develop·PR 브랜치로 여러 번 실행해 통과(2026-11-04 qa #43 브랜치: API 43 passed·35 skipped, E2E 8 passed·5 skipped) |
 | `api-tests/` 전체 | 2026-11-03 develop(backend·frontend·ai·infra 최신)으로 실행: **37 passed, 17 skipped, 0 failed**(약 23초). skipped 17개는 backend `@todo`·복사본에 없는 시나리오와, 실제 오늘이 "오늘이 2026-11-15이고"보다 이른 TC-DASH-008 주별 퍼널 1건(backend 시계를 바꿀 수 없어 그날 이후 자동 실행. 날짜를 14일 앞당긴 임시 사본으로 로직은 통과 확인). 2000명 시나리오(TC-DASH-004 사사오입)는 가입·조회를 병렬 호출해 몇 초 안에 끝난다. backend ROC-172(수정본 필수값 `keyFeatures`·`description`)와 ROC-126(xfail 제거)을 반영했다 |
 | frontend 컨테이너와 `e2e/` | 로컬에서 실제 실행함. `up`(frontend 포함) 뒤 `npm test`: **8 passed, 11 skipped**(TC-AUTH-006 7행, TC-SHOP-016 통과. 나머지는 frontend 복사본에서 `@todo`이거나 없음). frontend가 구현했는데(`@todo` 없음) 연결 코드가 없으면 실패하는 것도 확인함 |
+| `test-dev.yml`(dev 서버) | 실행함. 2026-11-11 develop 기준 run 42936438543: **API 14 passed · 0 failed**, **E2E 14 passed · 0 failed**. dev라서 건너뛴 API 35개(DB 직접 조회 32, AI 서버 로그·헬스 2, 네이버 실패 전제 1). 진열한 테스트 상품 정리 실패 0 |
 
 ## 후속
 
