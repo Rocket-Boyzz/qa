@@ -100,6 +100,20 @@ backend는 `AI_BASE_URL=http://ai:8000`으로 ai 컨테이너를 부릅니다(`d
 
 워크플로 `.github/workflows/test-env.yml`(Actions > **Test env** > Run workflow, 수동 실행)이 위 `up` → `pytest api-tests` → E2E(`npm test`)를 실행합니다. E2E는 frontend 복사본 `.feature`(워크플로가 받은 `.src/frontend/src/features`)에서 `@todo`가 있거나 없는 시나리오를 건너뜁니다. 실패하면 Playwright 리포트·스크린샷·trace를 artifact `playwright-report`로 올립니다. 실행 요약에 테스트한 frontend·backend·ai·infra 커밋 SHA를 남깁니다. frontend·backend·ai·infra의 브랜치·커밋을 입력으로 고를 수 있습니다(기본 `develop`).
 
+### 실행할 곳 (GitHub 서버 / gram)
+
+두 워크플로(Test env·Test dev)는 레포 변수 `QA_RUNS_ON`으로 실행할 곳을 고릅니다(Settings > Secrets and variables > Actions > Variables).
+
+| `QA_RUNS_ON` | 실행할 곳 |
+|---|---|
+| 없음(기본) | GitHub 서버 `ubuntu-latest`. 조직 무료 시간(월 2,000분)을 쓴다 |
+| `["self-hosted","macmini"]` | 팀 맥미니(macOS + OrbStack Docker)에 등록한 runner. 무료 시간을 쓰지 않는다. 다른 PC면 그 runner 라벨을 쓴다(예: Windows WSL2 PC는 `gram`) |
+
+- 그 PC가 꺼져 있으면 self-hosted 작업은 대기 상태로 멈춘다. 그때는 변수를 지우면 GitHub 서버로 돌아간다: `gh variable delete QA_RUNS_ON -R Rocket-Boyzz/qa`
+- 맥미니로 바꾸기: `gh variable set QA_RUNS_ON --body '["self-hosted","macmini"]' -R Rocket-Boyzz/qa`
+- self-hosted는 실행 뒤에도 컨테이너가 남으므로 Test env 마지막 단계가 `scripts/test-env.sh down`으로 내린다. Docker 이미지는 쌓이니 가끔 `docker system prune -af`로 정리한다
+- runner가 하나면 작업을 하나씩 처리한다. Test env는 고정 포트를 써서 같은 PC에서 두 개가 동시에 돌면 부딪힌다
+
 ### GitHub Secret (qa 레포에 등록)
 
 | 이름 | 용도 | 만드는 법 |

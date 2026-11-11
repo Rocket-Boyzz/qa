@@ -31,7 +31,8 @@ concurrency:
 
 jobs:
   dev:
-    runs-on: ubuntu-latest
+    # 레포 변수 QA_RUNS_ON으로 실행할 곳을 고른다. 비우면 GitHub 서버(ubuntu-latest), 팀 PC는 ["self-hosted","<runner 라벨>"](docs/test-env.md "실행할 곳").
+    runs-on: ${{ fromJSON(vars.QA_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 45
     environment: dev
     env:
