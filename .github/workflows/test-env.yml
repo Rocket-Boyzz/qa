@@ -28,7 +28,7 @@ permissions:
 
 jobs:
   smoke:
-    # 레포 변수 QA_RUNS_ON으로 실행할 곳을 고른다. 비우면 GitHub 서버(ubuntu-latest), gram PC는 ["self-hosted","gram"](docs/test-env.md "실행할 곳").
+    # 레포 변수 QA_RUNS_ON으로 실행할 곳을 고른다. 비우면 GitHub 서버(ubuntu-latest), 팀 PC는 ["self-hosted","<runner 라벨>"](docs/test-env.md "실행할 곳").
     runs-on: ${{ fromJSON(vars.QA_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 30
     env:
@@ -156,7 +156,7 @@ jobs:
           docker compose -f docker-compose.test.yml ps -a
           docker compose -f docker-compose.test.yml logs --no-color --tail 200
 
-      # self-hosted runner(gram)는 실행이 끝나도 컨테이너가 남아 다음 실행의 포트(5432·8080·8000·3000)가 겹친다. 성공·실패와 관계없이 내린다.
+      # self-hosted runner(팀 PC)는 실행이 끝나도 컨테이너가 남아 다음 실행의 포트(5432·8080·8000·3000)가 겹친다. 성공·실패와 관계없이 내린다.
       - name: Stop services
         if: ${{ always() && steps.up.outcome != 'skipped' }}
         run: scripts/test-env.sh down

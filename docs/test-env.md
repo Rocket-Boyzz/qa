@@ -107,10 +107,10 @@ backend는 `AI_BASE_URL=http://ai:8000`으로 ai 컨테이너를 부릅니다(`d
 | `QA_RUNS_ON` | 실행할 곳 |
 |---|---|
 | 없음(기본) | GitHub 서버 `ubuntu-latest`. 조직 무료 시간(월 2,000분)을 쓴다 |
-| `["self-hosted","gram"]` | 팀 PC gram(Windows + WSL2 Ubuntu + Docker)에 등록한 runner. 무료 시간을 쓰지 않는다 |
+| `["self-hosted","macmini"]` | 팀 맥미니(macOS + OrbStack Docker)에 등록한 runner. 무료 시간을 쓰지 않는다. 다른 PC면 그 runner 라벨을 쓴다(예: Windows WSL2 PC는 `gram`) |
 
-- gram이 꺼져 있으면 `gram` 작업은 대기 상태로 멈춘다. 그때는 변수를 지우면 GitHub 서버로 돌아간다: `gh variable delete QA_RUNS_ON -R Rocket-Boyzz/qa`
-- gram으로 바꾸기: `gh variable set QA_RUNS_ON --body '["self-hosted","gram"]' -R Rocket-Boyzz/qa`
+- 그 PC가 꺼져 있으면 self-hosted 작업은 대기 상태로 멈춘다. 그때는 변수를 지우면 GitHub 서버로 돌아간다: `gh variable delete QA_RUNS_ON -R Rocket-Boyzz/qa`
+- 맥미니로 바꾸기: `gh variable set QA_RUNS_ON --body '["self-hosted","macmini"]' -R Rocket-Boyzz/qa`
 - self-hosted는 실행 뒤에도 컨테이너가 남으므로 Test env 마지막 단계가 `scripts/test-env.sh down`으로 내린다. Docker 이미지는 쌓이니 가끔 `docker system prune -af`로 정리한다
 - runner가 하나면 작업을 하나씩 처리한다. Test env는 고정 포트를 써서 같은 PC에서 두 개가 동시에 돌면 부딪힌다
 
