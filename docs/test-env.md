@@ -107,16 +107,24 @@ backend는 `AI_BASE_URL=http://ai:8000`으로 ai 컨테이너를 부릅니다(`d
 | `QA_RUNS_ON` | 실행할 곳 |
 |---|---|
 | 없음(기본) | GitHub 서버 `ubuntu-latest`. 조직 무료 시간(월 2,000분)을 쓴다 |
-| `["self-hosted","macmini"]` | 팀 맥미니(macOS + OrbStack Docker)에 등록한 runner. 무료 시간을 쓰지 않는다. 다른 PC면 그 runner 라벨을 쓴다(예: Windows WSL2 PC는 `gram`) |
+| `["self-hosted","macmini","qa"]` | 팀 맥미니(macOS + OrbStack Docker)에 등록한 runner. 무료 시간을 쓰지 않는다. 다른 PC면 그 runner 라벨을 쓴다(예: Windows WSL2 PC는 `gram`) |
 
 - 그 PC가 꺼져 있으면 self-hosted 작업은 대기 상태로 멈춘다. 그때는 변수를 지우면 GitHub 서버로 돌아간다: `gh variable delete QA_RUNS_ON -R Rocket-Boyzz/qa`
-- 맥미니로 바꾸기: `gh variable set QA_RUNS_ON --body '["self-hosted","macmini"]' -R Rocket-Boyzz/qa`
+- 맥미니로 바꾸기: `gh variable set QA_RUNS_ON --body '["self-hosted","macmini","qa"]' -R Rocket-Boyzz/qa`
 - self-hosted는 실행 뒤에도 컨테이너가 남으므로 Test env 마지막 단계가 `scripts/test-env.sh down`으로 내린다. Docker 이미지는 쌓이니 가끔 `docker system prune -af`로 정리한다
 - runner가 하나면 작업을 하나씩 처리한다. Test env는 고정 포트를 써서 같은 PC에서 두 개가 동시에 돌면 부딪힌다
 
 #### 맥미니 runner 준비 (2026-11-11 해 둠)
 
-조직 runner `macmini-1`(라벨 `macmini`, Settings > Actions > Runners). 맥미니 M4·24GB, 사용자 `parktaejung`의 `~/actions-runner`에 로그인 사용자 서비스(`./svc.sh`)로 돈다.
+조직 runner 두 개(Settings > Actions > Runners). 맥미니 M4·24GB, 사용자 `parktaejung`의 로그인 사용자 서비스(`./svc.sh`)로 돈다.
+
+| runner | 폴더 | 라벨 | 맡는 일 |
+|---|---|---|---|
+| `macmini-1` | `~/actions-runner` | `macmini`, `qa` | qa Test env·Test dev(`QA_RUNS_ON=["self-hosted","macmini","qa"]`)와 다른 레포 CI |
+| `macmini-2` | `~/actions-runner-2` | `macmini` | 다른 레포 CI |
+
+- qa 작업은 `qa` 라벨로 `macmini-1`에만 보낸다. Test env의 고정 포트가 같은 PC에서 겹치지 않게 하려는 것이다
+- frontend·backend·ai·PoC `ci.yml`은 조직 변수 `CI_RUNS_ON`(지금 `["self-hosted","macmini"]`)을 따른다. 맥미니가 꺼져 있으면 `gh variable delete CI_RUNS_ON --org Rocket-Boyzz`로 모두 GitHub 서버로 돌아간다
 
 - Docker: OrbStack(로그인 시 시작, 메모리 12GB). `docker`가 `~/.orbstack/bin`에 있어 runner의 `~/actions-runner/.path` 맨 앞에 넣었다
 - Python: `actions/setup-python`은 macOS에서 설치 위치를 `/Users/runner/hostedtoolcache`로 고정하고 `sudo installer`로 설치한다. runner는 sudo 비밀번호를 넣을 수 없어서 한 번 손으로 준비했다
@@ -127,7 +135,7 @@ backend는 `AI_BASE_URL=http://ai:8000`으로 ai 컨테이너를 부릅니다(`d
   ```
   지금 3.13.17이 있다. 워크플로의 `python-version`을 바꾸면 그 버전도 같은 방법으로 넣어야 한다(없으면 setup-python 단계에서 `sudo: a password is required`로 실패). 비밀번호 없는 sudo는 모든 워크플로에 root를 주는 셈이라 쓰지 않는다
 - FileVault가 켜져 있어 자동 로그인을 쓸 수 없다. 재부팅·정전 뒤에는 누군가 로그인해야 runner와 OrbStack이 뜬다(그동안은 위처럼 변수를 지워 GitHub 서버로)
-- runner를 더 두려면(최대 2~3개) 폴더를 따로 만들어 `config.sh`를 이름만 `macmini-2`로 다시 실행한다. 등록 토큰은 `gh api -X POST orgs/Rocket-Boyzz/actions/runners/registration-token -q .token`(조직 관리자, `admin:org` 권한)으로 받으면 화면에 남지 않는다
+- runner를 더 두려면(24GB라 3개까지) 폴더를 따로 만들어 `config.sh`를 이름만 `macmini-3`으로 다시 실행한다. 등록 토큰은 `gh api -X POST orgs/Rocket-Boyzz/actions/runners/registration-token -q .token`(조직 관리자, `admin:org` 권한)으로 받으면 화면에 남지 않는다
 
 ### GitHub Secret (qa 레포에 등록)
 
