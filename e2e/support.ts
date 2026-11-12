@@ -1,14 +1,13 @@
 // E2E 공용 함수. api-tests/support.py의 흐름을 옮긴 것이다. 서명 키·운영자 비밀번호는 테스트 환경 전용 더미 기본값(docs/test-env.md).
 // dev 서버 대상(test-dev.yml)에서는 워크플로가 qa Environment dev의 값으로 넣는다.
 import { createHmac, randomUUID } from 'node:crypto';
-import type { APIRequestContext, BrowserContext } from '@playwright/test';
+import { request as apiRequest, type APIRequestContext, type BrowserContext } from '@playwright/test';
 
 const JWT_SECRET = process.env.JWT_SECRET ?? 'qa-test-only-jwt-secret-0123456789abcdef';
 const OPERATOR_PASSWORD = process.env.OPERATOR_PASSWORD ?? 'qa-test-only-operator-pw';
 const OPERATOR_LOGIN_ID = process.env.OPERATOR_LOGIN_ID ?? 'qa_operator'; // test-data/seed.sql
 /** 테스트가 만든 기업·상품 이름 앞에 붙인다. dev에서 사람이 만든 데이터와 구분한다(api-tests/support.py NAME_PREFIX와 같다). */
 const NAME_PREFIX = '[QA]';
-const SEED_LEAF_CATEGORY_ID = 9003; // test-data/seed.sql의 세부 카테고리(수정본은 세부 카테고리만 받는다)
 
 export type Role = '소비자' | '기업' | '운영자';
 
@@ -65,19 +64,51 @@ export async function loginAs(context: BrowserContext, role: Role): Promise<void
   }
 }
 
-/** 진열 중 상품의 이름 → 가격. 화면과 같은 목록 API를 쓴다(조회에는 로그인이 필요해 별도 컨텍스트에서 소비자를 가입시킨다). */
-export async function listedProductPrices(playwrightRequest: { newContext(options: { baseURL: string }): Promise<APIRequestContext> }, baseURL: string): Promise<Record<string, number>> {
-  const request = await playwrightRequest.newContext({ baseURL });
-  try {
-    const token = await signupConsumer(request);
-    // 시드 세부 카테고리로 좁힌다. dev는 진열 상품이 많아 첫 페이지에 시드 상품이 없을 수 있다.
-    const response = await request.get(`/api/v1/products?size=100&categoryId=${SEED_LEAF_CATEGORY_ID}`, { headers: { Authorization: `Bearer ${token}` } });
-    await expectOk(response);
-    return Object.fromEntries((await response.json()).items.map((item: { name: string; price: number }) => [item.name, item.price]));
-  } finally {
-    await request.dispose();
-  }
+export type ReferenceProduct = { id: string; name: string; price: number; description?: string; imageUrl: string };
+let reference: Promise<{ A: ReferenceProduct; B: ReferenceProduct; categoryId: number }> | undefined;
+
+/**
+ * 문장의 "진열 중인 (기존) 상품 A·B"로 쓸 실제 진열 상품 두 개와 그 세부 카테고리. api-tests/support.py reference_products와 같은 규칙이다.
+ * local은 시드(test-data/seed.sql, QA 샘플 상품 A 3,000원·B 4,500원)가 뽑히고, dev는 QA 시드가 없어 실제 등록 상품에서 고른다.
+ * 대표 이미지가 있는 기존 상품이 두 개 이상인 세부 카테고리 중 번호가 가장 작은 것, 그 안에서 이름순으로 A·B. 테스트가 만드는 상품도 이 카테고리에 넣는다.
+ * 목록 조회에는 소비자 로그인이 필요해 브라우저와 따로인 요청 컨텍스트에서 소비자를 가입시킨다(브라우저 로그인 쿠키를 건드리지 않는다).
+ */
+export function referenceProducts() {
+  reference ??= (async () => {
+    const request = await apiRequest.newContext({ baseURL: process.env.FRONTEND_URL ?? 'http://localhost:3000' });
+    try {
+      const auth = bearer(await signupConsumer(request));
+      const byCategory = new Map<number, ReferenceProduct[]>();
+      let cursor: string | null = null;
+      do {
+        const response = await request.get('/api/v1/products', { params: { size: 100, ...(cursor ? { cursor } : {}) }, headers: auth });
+        await expectOk(response);
+        const page: { items: (ReferenceProduct & { productType: string; categoryId: number })[]; nextCursor: string | null } = await response.json();
+        for (const item of page.items) {
+          if (item.productType === 'existing' && item.imageUrl) byCategory.set(item.categoryId, [...(byCategory.get(item.categoryId) ?? []), item]);
+        }
+        cursor = page.nextCursor;
+      } while (cursor);
+      const categoriesResponse = await request.get('/api/v1/categories', { headers: auth });
+      await expectOk(categoriesResponse);
+      const categories = new Map<number, { depth: number }>(
+        (await categoriesResponse.json()).items.map((c: { id: number }) => [c.id, c]),
+      );
+      const categoryId = [...byCategory.keys()].filter((id) => byCategory.get(id)!.length >= 2 && categories.get(id)?.depth === 3).sort((x, y) => x - y)[0];
+      if (categoryId === undefined) throw new Error('대표 이미지가 있는 진열 중 기존 상품이 같은 세부 카테고리에 두 개 이상 없다(local은 test-data/seed.sql 확인).');
+      const [a, b] = byCategory.get(categoryId)!.sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
+      const detail = await request.get(`/api/v1/products/${a.id}`, { headers: auth });
+      await expectOk(detail);
+      return { A: await detail.json(), B: b, categoryId };
+    } finally {
+      await request.dispose();
+    }
+  })();
+  return reference;
 }
+
+/** dev 서버 대상(test-dev.yml). 기준 상품이 실제 상품이라 문장의 가격·소개문과 달라, 그 값은 문장 대신 실제 값으로 확인한다. */
+export const ON_DEV = process.env.TEST_TARGET === 'dev';
 
 // 1×1 PNG. api-tests/support.py TINY_PNG와 같다. 대표 이미지 업로드용.
 const TINY_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
@@ -123,7 +154,7 @@ export async function saveRevision(request: APIRequestContext, token: string, dr
   const image = await request.post('/api/v1/product-images', { multipart: { file: { name: 'qa.png', mimeType: 'image/png', buffer: TINY_PNG } }, headers: bearer(token) });
   await expectOk(image);
   const revision = {
-    name: `${NAME_PREFIX} 등록 상품 ${randomUUID().slice(0, 8)}`, categoryId: SEED_LEAF_CATEGORY_ID, price: 2900, totalAmount: 500, unitLabel: '500g',
+    name: `${NAME_PREFIX} 등록 상품 ${randomUUID().slice(0, 8)}`, categoryId: (await referenceProducts()).categoryId, price: 2900, totalAmount: 500, unitLabel: '500g',
     keyFeatures: '산지에서 바로 보내는 사과', description: 'QA 테스트용 사과 상품 설명', keywords: ['사과'],
     mainProductImageId: (await image.json()).id, ...overrides,
   };

@@ -1,5 +1,6 @@
 """api-tests 공용 함수. 서버 주소·서명 키는 환경변수로 바꿀 수 있고, 없으면 테스트 환경 기본값을 쓴다(docs/test-env.md)."""
 import base64
+import functools
 import hashlib
 import hmac
 import json
@@ -86,6 +87,45 @@ def signup_consumer(age_group: str = "20대", gender: str = "여") -> dict:
     return response.json()
 
 
+@functools.cache
+def reference_products() -> dict:
+    """문장의 "진열 중인 (기존) 상품 A·B"로 쓸 실제 진열 상품 두 개와 그 세부 카테고리.
+
+    local은 시드 상품(test-data/seed.sql, QA 샘플 상품 A 3,000원·B 4,500원)이 뽑히고, dev는 QA 시드가 없어 실제 등록 상품에서 고른다.
+    대표 이미지가 있는 기존 상품(existing)이 두 개 이상인 세부 카테고리 중 번호가 가장 작은 것을 쓰고, 이름순으로 A·B를 정한다.
+    테스트가 만드는 상품(create_draft)도 이 세부 카테고리에 넣는다(수정본은 세부 카테고리만 받는다).
+    돌려주는 값: {"A": 상세 응답(description 포함), "B": 목록 항목, "categoryId": 세부 카테고리}
+    """
+    token = signup_consumer()["accessToken"]
+    by_category: dict[int, list[dict]] = {}
+    cursor = None
+    while True:
+        response = api("GET", "/products", token=token, params={"size": 100, **({"cursor": cursor} if cursor else {})})
+        assert response.status_code == 200, response.text
+        page = response.json()
+        for item in page["items"]:
+            if item["productType"] == "existing" and item["imageUrl"]:
+                by_category.setdefault(item["categoryId"], []).append(item)
+        cursor = page["nextCursor"]
+        if not cursor:
+            break
+    categories = {c["id"]: c for c in api("GET", "/categories", token=token).json()["items"]}
+    candidates = sorted(category for category, items in by_category.items()
+                        if len(items) >= 2 and categories.get(category, {}).get("depth") == 3)
+    assert candidates, "대표 이미지가 있는 진열 중 기존 상품이 같은 세부 카테고리에 두 개 이상 없다(local은 test-data/seed.sql을 넣었는지 확인)."
+    category_id = candidates[0]
+    a, b = sorted(by_category[category_id], key=lambda item: item["name"])[:2]
+    detail = api("GET", f"/products/{a['id']}", token=token)
+    assert detail.status_code == 200, detail.text
+    return {"A": detail.json(), "B": b, "categoryId": category_id}
+
+
+def check_sentence_price(product: dict, sentence_price: str) -> None:
+    """문장의 가격(예: "3,000")과 상품 가격을 맞춰 본다. dev는 실제 상품이라 가격이 문장과 달라 확인하지 않고, 이어지는 단계는 실제 가격을 쓴다."""
+    if not ON_DEV:
+        assert product["price"] == int(sentence_price.replace(",", "")), product
+
+
 def now_utc() -> datetime:
     """초 단위로 자른 현재 UTC 시각. 이벤트 발생 시각을 DB 값과 정확히 비교하려고 마이크로초를 버린다."""
     return datetime.now(timezone.utc).replace(microsecond=0)
@@ -125,7 +165,6 @@ def place_order(token: str, product_id: str, quantity: int, idempotency_key: str
 TINY_PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 )
-SEED_LEAF_CATEGORY_ID = 9003  # test-data/seed.sql의 세부 카테고리. 수정본은 세부 카테고리만 받는다.
 
 
 def fake_biz_reg_no() -> str:
@@ -170,7 +209,7 @@ def create_draft(company_token: str, entry_path: str = "direct", **revision_over
     name = f"{NAME_PREFIX} 등록 상품 {uuid.uuid4().hex[:8]}"
     revision = {
         "name": name,
-        "categoryId": SEED_LEAF_CATEGORY_ID,
+        "categoryId": reference_products()["categoryId"],
         "price": 2900,
         "totalAmount": 500,  # backend ROC-180: 전체 중량 필수
         "unitLabel": "500g",

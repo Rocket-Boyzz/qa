@@ -12,7 +12,7 @@ from decimal import Decimal
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from support import (
-    SEED_LEAF_CATEGORY_ID, api, approve_review, create_draft, new_event, place_order, post_events, signup_company,
+    api, approve_review, create_draft, new_event, place_order, post_events, reference_products, signup_company,
     signup_consumer, submit_draft, wait_job,
 )
 
@@ -149,9 +149,11 @@ def edit_and_submit(flow):
     assert response.status_code == 202, response.text
     job = wait_job(token, response.json()["jobId"])
     assert job["status"] == "COMPLETED", job
-    # 기업이 고친 값: 카테고리는 시드 세부 카테고리로 바꾸고(분석은 실제 카테고리 중에서 고르므로 다르다), 초안 뒤에 한 문장을 붙인다.
-    assert analyzed_category != SEED_LEAF_CATEGORY_ID
-    flow["edited"] = {"categoryId": SEED_LEAF_CATEGORY_ID,
+    # 기업이 고친 값: 카테고리는 기준 상품의 세부 카테고리로 바꾸고(support.reference_products), 초안 뒤에 한 문장을 붙인다.
+    # 분석이 마침 같은 카테고리를 고르면 고친 값을 구분할 수 없어 실패로 알린다.
+    edited_category = reference_products()["categoryId"]
+    assert analyzed_category != edited_category, "분석 카테고리가 기준 세부 카테고리와 같아 기업이 고친 값을 구분할 수 없다"
+    flow["edited"] = {"categoryId": edited_category,
                       "description": f"{job['result']['description']} 기업이 덧붙인 QA 문장."}
     flow["draft"] = create_draft(token, entry_path="analysis", **flow["edited"])
     flow["review_id"] = submit_draft(token, flow["draft"]["id"])

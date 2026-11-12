@@ -23,18 +23,18 @@ python3 -m venv .venv && .venv/bin/pip install -r api-tests/requirements.txt   #
 | 환경변수 | 내용 | 기본값 |
 |---|---|---|
 | `JWT_SECRET` | 가입용 토큰 서명 키(backend와 같은 값) | 테스트 환경 더미 기본값(`support.py`) |
-| `OPERATOR_PASSWORD` | 시드 운영자 비밀번호 | 테스트 환경 더미 기본값 |
+| `OPERATOR_PASSWORD` | 운영자 비밀번호(임시 환경은 시드, dev는 QA 관리자 계정) | 테스트 환경 더미 기본값 |
 | `BACKEND_FEATURES_DIR` | backend `.feature` 복사본 폴더(미구현 시나리오 skip 판단) | `../backend/src/test/resources/features` |
 | `BACKEND_URL`, `AI_URL` | 대상 서버 주소 | `http://localhost:8080`, `http://localhost:8000` |
 | `PGHOST` `PGPORT` `PGDATABASE` `PGUSER` `PGPASSWORD` | DB 접속 정보(이벤트·주문 저장 결과 조회) | `127.0.0.1:5432`, `naeil`, 더미 비밀번호(`support.py`) |
 | `TEST_TARGET` | 대상 환경. `dev`면 dev에서 할 수 없는 단계(DB 직접 조회, AI 서버 로그, 네이버 키 없음 전제)를 이유와 함께 건너뛴다 | `local` |
-| `OPERATOR_LOGIN_ID` | 시드 운영자 아이디 | `qa_operator` |
+| `OPERATOR_LOGIN_ID` | 운영자 아이디(같음) | `qa_operator` |
 | `AI_JOB_TIMEOUT_SECONDS` | AI 작업 완료를 기다리는 시간. dev(실제 LLM)는 워크플로가 늘린다 | `60` |
 | `RESULTS_DIR` | 있으면 시나리오별 결과를 `api.json`으로 남긴다(`scripts/results_summary.py`가 TC별 표로 바꿈) | 없음 |
 
 | 파일 | 내용 |
 |---|---|
-| `test_smoke.py` | 환경이 살아 있는지: 서비스 응답, 시드 상품, 소비자·기업·운영자 계정 얻기 |
+| `test_smoke.py` | 환경이 살아 있는지: 서비스 응답, 기준 상품 A·B(`reference_products`), 소비자·기업·운영자 계정 얻기 |
 | `test_event.py` | `test-cases/event.feature`의 `@API` 시나리오(TC-EVT-001·003) 연결 코드 |
 | `test_product_register.py` | `product-register.feature`의 `@API` 시나리오(TC-REG-007, AC-07): 승인 전 상품의 상세 주소 404·이벤트 거부 |
 | `test_shopping.py` | `shopping.feature`의 `@API` 시나리오(TC-SHOP-012, NFR-006): 타인 가상 주문 상세 403·주문 목록엔 본인 주문만 |

@@ -4,13 +4,9 @@ import uuid
 import requests
 
 from support import (
-    AI_URL, BACKEND_URL, NAME_PREFIX, OPERATOR_LOGIN_ID, OPERATOR_PASSWORD, SEED_LEAF_CATEGORY_ID, api, fake_biz_reg_no,
-    skip_on_dev,
+    AI_URL, BACKEND_URL, NAME_PREFIX, OPERATOR_LOGIN_ID, OPERATOR_PASSWORD, ON_DEV, api, fake_biz_reg_no,
+    reference_products, skip_on_dev,
 )
-
-SEED_PRODUCT_A = "QA 샘플 상품 A"
-SEED_PRODUCT_A_PRICE = 3000
-SEED_PRODUCT_B = "QA 샘플 상품 B"
 
 
 def test_backend_health_is_up():
@@ -26,13 +22,13 @@ def test_ai_health_is_ok():
     assert response.json() == {"status": "ok"}
 
 
-def test_consumer_sees_seeded_products(consumer):
-    # 시드 세부 카테고리로 좁혀 찾는다. dev는 진열 상품이 많아 첫 페이지에 시드 상품이 없을 수 있다.
-    response = api("GET", "/products", token=consumer["accessToken"], params={"size": 100, "categoryId": SEED_LEAF_CATEGORY_ID})
-    assert response.status_code == 200
-    prices = {item["name"]: item["price"] for item in response.json()["items"]}
-    assert prices[SEED_PRODUCT_A] == SEED_PRODUCT_A_PRICE
-    assert SEED_PRODUCT_B in prices
+def test_reference_products_are_listed():
+    # 문장의 상품 A·B로 쓸 진열 상품. local은 시드(test-data/seed.sql), dev는 실제 등록 상품이다(support.reference_products).
+    products = reference_products()
+    if not ON_DEV:
+        assert (products["A"]["name"], products["A"]["price"]) == ("QA 샘플 상품 A", 3000)
+        assert products["B"]["name"] == "QA 샘플 상품 B"
+    assert products["A"]["imageUrl"] and products["B"]["imageUrl"]
 
 
 def test_products_require_login():

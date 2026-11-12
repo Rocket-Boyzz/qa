@@ -39,7 +39,7 @@ jobs:
       TEST_TARGET: dev
       BACKEND_URL: ${{ vars.DEV_BASE_URL }}
       FRONTEND_URL: ${{ vars.DEV_BASE_URL }}
-      OPERATOR_LOGIN_ID: ${{ vars.OPERATOR_LOGIN_ID || 'qa_operator' }}
+      OPERATOR_LOGIN_ID: ${{ vars.OPERATOR_LOGIN_ID }}
       # 실제 LLM은 재시도까지 몇십 초~몇 분 걸린다. 값을 바꾸려면 Environment 변수로 덮어쓴다.
       AI_JOB_TIMEOUT_SECONDS: ${{ vars.AI_JOB_TIMEOUT_SECONDS || '300' }}
       E2E_TIMEOUT_MS: ${{ vars.E2E_TIMEOUT_MS || '180000' }}
@@ -53,7 +53,7 @@ jobs:
           APP_REPOS_TOKEN: ${{ secrets.APP_REPOS_TOKEN }}
         run: |
           missing=0
-          for name in DEV_BASE_URL JWT_SECRET OPERATOR_PASSWORD APP_REPOS_TOKEN; do
+          for name in DEV_BASE_URL OPERATOR_LOGIN_ID JWT_SECRET OPERATOR_PASSWORD APP_REPOS_TOKEN; do
             if [ -z "${!name}" ]; then
               echo "::error::$name 값이 없습니다. docs/test-env.md의 'dev 서버 대상 > 처음 한 번 설정'을 보세요."
               missing=1
