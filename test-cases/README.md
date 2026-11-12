@@ -14,7 +14,7 @@
 | `event.feature` | 행동 이벤트 수집·중복 방지 | `TC-EVT` |
 | `dashboard.feature` | 대시보드 지표·전환율·소표본 | `TC-DASH` |
 | `ai-insight.feature` | AI 인사이트·검증·재시도 | `TC-AI` |
-| `ai-register.feature` | 1차 분석·설명 초안·금지어 | `TC-AIREG` |
+| `ai-register.feature` | 1차 분석·설명 초안·금지어·대표 이미지 생성 | `TC-AIREG` |
 
 파일은 해당 영역의 첫 TC를 쓸 때 만듭니다. TC ID는 [`docs/rtm.csv`](../docs/rtm.csv)에 배정된 번호를 씁니다.
 
