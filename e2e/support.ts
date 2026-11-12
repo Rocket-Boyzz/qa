@@ -37,7 +37,7 @@ function fakeBizRegNo(): string {
 }
 
 /** 소비자를 가입 API로 만들고 accessToken을 돌려준다. 응답의 refreshToken 쿠키는 request가 속한 컨텍스트에 남는다. */
-async function signupConsumer(request: APIRequestContext): Promise<string> {
+export async function signupConsumer(request: APIRequestContext): Promise<string> {
   // 연령대·성별만 가진 계정. 개인정보는 쓰지 않는다.
   const body = { nickname: `qa-${randomUUID().slice(0, 8)}`, ageGroup: '20대', gender: '여' };
   const response = await request.put('/api/v1/consumers/me/profile', { data: body, headers: { Authorization: `Bearer ${signSignupToken()}` } });
@@ -97,47 +97,105 @@ export async function hideListedProducts(request: APIRequestContext): Promise<st
   return failed;
 }
 
-/**
- * 브라우저 컨텍스트를 새 기업으로 로그인시키고, 그 기업의 상품 하나를 등록·진열 요청·운영자 승인까지 마쳐 진열한다.
- * 흐름은 api-tests/support.py list_new_product와 같다. 운영자 호출은 별도 요청 컨텍스트로 해 브라우저의 기업 로그인 쿠키를 덮어쓰지 않는다.
- */
-export async function loginCompanyWithListedProduct(context: BrowserContext, playwrightRequest: RequestFactory, baseURL: string): Promise<{ id: string; name: string; price: number }> {
-  const request = context.request;
+/** 새 기업을 가입·로그인시키고 accessToken과 이름을 돌려준다. request가 브라우저 컨텍스트의 것이면 로그인 쿠키가 그 브라우저에 남는다. */
+export async function signupCompany(request: APIRequestContext): Promise<{ token: string; name: string }> {
   const password = randomUUID().replaceAll('-', '');
   const loginId = `qa_${randomUUID().slice(0, 8)}`;
-  await expectOk(await request.post('/api/v1/companies', { data: { name: `${NAME_PREFIX} 테스트 기업`, bizRegNo: fakeBizRegNo(), loginId, password, passwordConfirm: password } }));
+  // 이름에 무작위 꼬리를 붙여 "기업 이름이 보이지 않는다"(TC-REG-008)를 다른 기업 이름과 섞이지 않게 확인한다.
+  const name = `${NAME_PREFIX} 테스트 기업 ${randomUUID().slice(0, 4)}`;
+  await expectOk(await request.post('/api/v1/companies', { data: { name, bizRegNo: fakeBizRegNo(), loginId, password, passwordConfirm: password } }));
   const login = await request.post('/api/v1/companies/login', { data: { loginId, password } });
   await expectOk(login);
-  const auth = { Authorization: `Bearer ${(await login.json()).accessToken}` };
+  return { token: (await login.json()).accessToken, name };
+}
 
-  const draft = await request.post('/api/v1/product-drafts', { data: { entryPath: 'direct' }, headers: auth });
+const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+/** 등록 건(직접 작성 경로)을 만든다. 수정본은 아직 없다. */
+export async function createDraft(request: APIRequestContext, token: string): Promise<string> {
+  const draft = await request.post('/api/v1/product-drafts', { data: { entryPath: 'direct' }, headers: bearer(token) });
   await expectOk(draft);
-  const draftId = (await draft.json()).id;
-  const image = await request.post('/api/v1/product-images', { multipart: { file: { name: 'qa.png', mimeType: 'image/png', buffer: TINY_PNG } }, headers: auth });
-  await expectOk(image);
-  const name = `${NAME_PREFIX} 등록 상품 ${randomUUID().slice(0, 8)}`;
-  const revision = {
-    name, categoryId: SEED_LEAF_CATEGORY_ID, price: 2900, totalAmount: 500, unitLabel: '500g',
-    keyFeatures: '산지에서 바로 보내는 사과', description: 'QA 테스트용 사과 상품 설명', keywords: ['사과'],
-    mainProductImageId: (await image.json()).id,
-  };
-  await expectOk(await request.post(`/api/v1/product-drafts/${draftId}/revisions`, { data: revision, headers: auth }));
-  const submit = await request.post(`/api/v1/product-drafts/${draftId}/submit`, { headers: { ...auth, 'Idempotency-Key': `qa-submit-${randomUUID()}` } });
-  await expectOk(submit);
-  const reviewId = (await submit.json()).productReviewId;
+  return (await draft.json()).id;
+}
 
+/** 등록 건에 대표 이미지를 올리고 필수 항목을 채운 수정본을 저장한다. {name, price}를 돌려준다. */
+export async function saveRevision(request: APIRequestContext, token: string, draftId: string, overrides: Record<string, unknown> = {}): Promise<{ name: string; price: number }> {
+  const image = await request.post('/api/v1/product-images', { multipart: { file: { name: 'qa.png', mimeType: 'image/png', buffer: TINY_PNG } }, headers: bearer(token) });
+  await expectOk(image);
+  const revision = {
+    name: `${NAME_PREFIX} 등록 상품 ${randomUUID().slice(0, 8)}`, categoryId: SEED_LEAF_CATEGORY_ID, price: 2900, totalAmount: 500, unitLabel: '500g',
+    keyFeatures: '산지에서 바로 보내는 사과', description: 'QA 테스트용 사과 상품 설명', keywords: ['사과'],
+    mainProductImageId: (await image.json()).id, ...overrides,
+  };
+  await expectOk(await request.post(`/api/v1/product-drafts/${draftId}/revisions`, { data: revision, headers: bearer(token) }));
+  return { name: String(revision.name), price: Number(revision.price) };
+}
+
+/** 진열을 요청하고 심사 ID를 돌려준다. */
+export async function submitDraft(request: APIRequestContext, token: string, draftId: string): Promise<string> {
+  const submit = await request.post(`/api/v1/product-drafts/${draftId}/submit`, { headers: { ...bearer(token), 'Idempotency-Key': `qa-submit-${randomUUID()}` } });
+  await expectOk(submit);
+  return (await submit.json()).productReviewId;
+}
+
+/** 운영자가 심사를 승인(상품 ID를 돌려줌)하거나 사유와 함께 반려한다. 운영자 호출은 별도 요청 컨텍스트로 해 브라우저의 로그인 쿠키를 덮어쓰지 않는다. */
+export async function operatorDecide(playwrightRequest: RequestFactory, baseURL: string, reviewId: string, decision: { reject: string } | 'approve'): Promise<string | null> {
   const side = await playwrightRequest.newContext({ baseURL });
   try {
     const operator = await side.post('/api/v1/operators/login', { data: { loginId: OPERATOR_LOGIN_ID, password: OPERATOR_PASSWORD } });
     await expectOk(operator);
-    const approve = await side.post(`/api/v1/operator/product-reviews/${reviewId}/approve`, { headers: { Authorization: `Bearer ${(await operator.json()).accessToken}` } });
-    await expectOk(approve);
-    const productId = (await approve.json()).productId;
-    listedProducts.push({ token: auth.Authorization.slice('Bearer '.length), id: productId });
-    return { id: productId, name, price: revision.price };
+    const auth = bearer((await operator.json()).accessToken);
+    if (decision === 'approve') {
+      const approve = await side.post(`/api/v1/operator/product-reviews/${reviewId}/approve`, { headers: auth });
+      await expectOk(approve);
+      return (await approve.json()).productId;
+    }
+    await expectOk(await side.post(`/api/v1/operator/product-reviews/${reviewId}/reject`, { data: { reason: decision.reject }, headers: auth }));
+    return null;
   } finally {
     await side.dispose();
   }
+}
+
+/** 기업(token)의 상품 하나를 등록·진열 요청·승인까지 마쳐 진열한다. 진열한 상품은 워커 끝에 내린다(listedProducts). */
+export async function listProduct(request: APIRequestContext, playwrightRequest: RequestFactory, baseURL: string, token: string, overrides: Record<string, unknown> = {}): Promise<{ id: string; name: string; price: number; draftId: string }> {
+  const draftId = await createDraft(request, token);
+  const { name, price } = await saveRevision(request, token, draftId, overrides);
+  const id = (await operatorDecide(playwrightRequest, baseURL, await submitDraft(request, token, draftId), 'approve'))!;
+  listedProducts.push({ token, id });
+  return { id, name, price, draftId };
+}
+
+/**
+ * 브라우저 컨텍스트를 새 기업으로 로그인시키고, 그 기업의 상품 하나를 등록·진열 요청·운영자 승인까지 마쳐 진열한다.
+ * 흐름은 api-tests/support.py list_new_product와 같다. 기업 토큰은 companyTokens에 남겨 같은 기업의 상품을 더 진열할 수 있게 한다.
+ */
+export async function loginCompanyWithListedProduct(context: BrowserContext, playwrightRequest: RequestFactory, baseURL: string): Promise<{ id: string; name: string; price: number }> {
+  const company = await signupCompany(context.request);
+  companyTokens.set(context, company);
+  return listProduct(context.request, playwrightRequest, baseURL, company.token);
+}
+
+/** 브라우저 컨텍스트에 로그인한 기업(토큰·이름). */
+export const companyTokens = new WeakMap<BrowserContext, { token: string; name: string }>();
+
+/** 소비자 n명을 가입시키고 accessToken 목록을 돌려준다(연령대·성별만 가진 가짜 계정). */
+export async function signupConsumers(request: APIRequestContext, count: number): Promise<string[]> {
+  const tokens: string[] = [];
+  for (let index = 0; index < count; index += 1) tokens.push(await signupConsumer(request));
+  return tokens;
+}
+
+/** 소비자(token)가 상품 상세를 한 번 본다(product_view 이벤트). */
+export async function viewProduct(request: APIRequestContext, token: string, product: { id: string; price: number }): Promise<void> {
+  const event = { id: randomUUID(), eventType: 'product_view', productId: product.id, presentedPrice: product.price, occurredAt: new Date().toISOString() };
+  await expectOk(await request.post('/api/v1/events', { data: { events: [event] }, headers: bearer(token) }));
+}
+
+/** 소비자(token)가 상품을 quantity개 바로 구매(가상 주문)한다. 구매 이벤트는 주문 API가 만든다. */
+export async function orderProduct(request: APIRequestContext, token: string, productId: string, quantity = 1): Promise<void> {
+  const order = { purchasePath: 'direct', items: [{ productId, quantity }], payLabel: '가상 카드' };
+  await expectOk(await request.post('/api/v1/virtual-orders', { data: order, headers: { ...bearer(token), 'Idempotency-Key': `qa-order-${randomUUID()}` } }));
 }
 
 /**
@@ -145,18 +203,15 @@ export async function loginCompanyWithListedProduct(context: BrowserContext, pla
  * 고유 조회자 = viewers, 고유 가상 구매자 = buyers가 된다. 구매 이벤트는 주문 API가 만든다(api-tests place_order와 같다).
  * 소비자는 연령대·성별만 가진 가짜 계정이다.
  */
-export async function addReactions(playwrightRequest: RequestFactory, baseURL: string, product: { id: string; price: number }, viewers: number, buyers: number): Promise<void> {
+export async function addReactions(playwrightRequest: RequestFactory, baseURL: string, product: { id: string; price: number }, viewers: number, buyers: number): Promise<string[]> {
   const side = await playwrightRequest.newContext({ baseURL });
   try {
-    for (let index = 0; index < viewers; index += 1) {
-      const auth = { Authorization: `Bearer ${await signupConsumer(side)}` };
-      const event = { id: randomUUID(), eventType: 'product_view', productId: product.id, presentedPrice: product.price, occurredAt: new Date().toISOString() };
-      await expectOk(await side.post('/api/v1/events', { data: { events: [event] }, headers: auth }));
-      if (index < buyers) {
-        const order = { purchasePath: 'direct', items: [{ productId: product.id, quantity: 1 }], payLabel: '가상 카드' };
-        await expectOk(await side.post('/api/v1/virtual-orders', { data: order, headers: { ...auth, 'Idempotency-Key': `qa-order-${randomUUID()}` } }));
-      }
+    const tokens = await signupConsumers(side, viewers);
+    for (const [index, token] of tokens.entries()) {
+      await viewProduct(side, token, product);
+      if (index < buyers) await orderProduct(side, token, product.id);
     }
+    return tokens;
   } finally {
     await side.dispose();
   }
