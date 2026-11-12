@@ -96,6 +96,30 @@ jobs:
             if [ -n "$DEPLOY_RUN" ]; then echo "- 부른 배포: $DEPLOY_RUN"; fi
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # infra Deploy dev가 도는 중에 테스트하면 서버가 다시 뜨는 동안 실패한다(2026-11-12 run 43168489125). 끝날 때까지 기다린다(최대 30분).
+      # 테스트 도중에 시작된 배포는 막지 못한다. 실패가 배포 시각과 겹치면 다시 실행한다(docs/test-env.md "실행 결과 읽기").
+      - name: Wait for running Deploy dev
+        env:
+          TOKEN: ${{ secrets.APP_REPOS_TOKEN }}
+        run: |
+          runs="https://api.github.com/repos/Rocket-Boyzz/infra/actions/workflows/deploy-dev.yml/runs"
+          for attempt in $(seq 1 60); do
+            busy=0
+            for status in in_progress queued waiting pending; do
+              if ! body=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$runs?status=$status&per_page=1"); then
+                echo "::warning::infra Deploy dev 상태를 읽지 못해 기다리지 않고 진행합니다(APP_REPOS_TOKEN에 infra Actions 읽기 권한 확인)."
+                exit 0
+              fi
+              count=$(printf %s "$body" | grep -o '"total_count": *[0-9]*' | grep -o '[0-9]*$')
+              busy=$((busy + ${count:-0}))
+            done
+            [ "$busy" -eq 0 ] && exit 0
+            echo "Deploy dev ${busy}개가 진행·대기 중입니다. 30초 뒤 다시 확인합니다."
+            sleep 30
+          done
+          echo "::error::Deploy dev가 30분 넘게 끝나지 않습니다."
+          exit 1
+
       # 배포 직후 CloudFront·backend가 늦게 뜰 수 있어 몇 번 기다린다.
       - name: Wait for dev backend
         id: up
