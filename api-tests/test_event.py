@@ -8,11 +8,12 @@ from datetime import datetime, timedelta
 
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from support import SEED_LEAF_CATEGORY_ID, api, iso_utc, new_event, now_utc, place_order, post_events, signup_consumer
+from support import (
+    check_sentence_price, iso_utc, new_event, now_utc, place_order, post_events, reference_products, signup_consumer,
+)
 
 scenarios("../test-cases/event.feature")
 
-PRODUCT_A_NAME = "QA 샘플 상품 A"  # test-data/seed.sql
 GENDERS = {"여성": "여", "남성": "남"}  # 문장의 성별 표현 → 저장값
 ACTION_EVENT_TYPES = {"상세 조회": "product_view", "장바구니 담기": "cart_add"}  # 문장의 행동 → eventType
 
@@ -46,13 +47,9 @@ def c1(age_group, gender):
 
 @given(parsers.parse("진열 중인 상품 A의 제시 가격은 {price}원이다"), target_fixture="product_a")
 def product_a(c1, price):
-    expected = int(price.replace(",", ""))
-    params = {"size": 100, "categoryId": SEED_LEAF_CATEGORY_ID}  # dev는 진열 상품이 많아 시드 세부 카테고리로 좁힌다
-    items = api("GET", "/products", token=c1["accessToken"], params=params).json()["items"]
-    found = [item for item in items if item["name"] == PRODUCT_A_NAME]
-    assert found, f"{PRODUCT_A_NAME}이 진열 목록에 없다. test-data/seed.sql을 넣었는지 확인한다."
-    assert found[0]["price"] == expected
-    return {"id": found[0]["id"], "price": expected}
+    product = reference_products()["A"]
+    check_sentence_price(product, price)
+    return {"id": product["id"], "price": product["price"]}
 
 
 @given("C1이 이벤트 ID E1로 상품 A 상세 조회 이벤트를 보냈고", target_fixture="e1")

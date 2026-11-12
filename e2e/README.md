@@ -25,8 +25,8 @@ npx playwright show-report                               # HTML 리포트
 |---|---|---|
 | `FRONTEND_URL` | 접속할 frontend 주소(nginx가 `/api`를 backend로 넘김) | `http://localhost:3000` |
 | `FRONTEND_FEATURES_DIR` | skip 판단에 쓰는 frontend 복사본 `.feature` 폴더 | `../../frontend/src/features` |
-| `JWT_SECRET`, `OPERATOR_PASSWORD` | 가입용 토큰 서명 키·시드 운영자 비밀번호(api-tests와 같음) | 테스트 환경 더미 기본값 |
-| `OPERATOR_LOGIN_ID` | 시드 운영자 아이디 | `qa_operator` |
+| `JWT_SECRET`, `OPERATOR_PASSWORD` | 가입용 토큰 서명 키·운영자 비밀번호(api-tests와 같음) | 테스트 환경 더미 기본값 |
+| `OPERATOR_LOGIN_ID` | 운영자 아이디(임시 환경은 시드, dev는 QA 관리자 계정) | `qa_operator` |
 | `E2E_TIMEOUT_MS` | 시나리오 하나의 시간 상한. dev 서버(실제 LLM)는 워크플로가 늘린다 | `30000` |
 | `RESULTS_DIR` | 있으면 결과를 `e2e.json`으로 남긴다(`scripts/results_summary.py`가 TC별 표로 바꿈) | 없음 |
 
@@ -47,7 +47,7 @@ npx playwright show-report                               # HTML 리포트
 
 ### 로그인과 데이터
 
-UI로 로그인하지 않습니다. 소비자는 `api-tests`처럼 가입용 토큰을 서명해 가입 API로, 기업은 가입·로그인 API로, 운영자는 시드 계정(`qa_operator`) 로그인 API로 로그인합니다. 응답의 refreshToken 쿠키가 브라우저에 남고 앱이 그 쿠키로 로그인 상태를 되살립니다. UI 로그인은 대표 흐름이 꼭 필요할 때만 씁니다. 상품은 시드 `QA 샘플 상품 A`(3,000원)를 씁니다.
+UI로 로그인하지 않습니다. 소비자는 `api-tests`처럼 가입용 토큰을 서명해 가입 API로, 기업은 가입·로그인 API로, 운영자는 `OPERATOR_LOGIN_ID` 계정 로그인 API로 로그인합니다. 응답의 refreshToken 쿠키가 브라우저에 남고 앱이 그 쿠키로 로그인 상태를 되살립니다. UI 로그인은 대표 흐름이 꼭 필요할 때만 씁니다. 상품 A·B는 `referenceProducts`가 고른다(임시 환경은 시드 `QA 샘플 상품 A`(3,000원)·`B`, dev는 실제 등록 상품, `docs/test-env.md` "dev 서버 대상").
 
 ### 구현된 시나리오
 

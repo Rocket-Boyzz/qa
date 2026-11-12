@@ -3,8 +3,8 @@ import { expect, type BrowserContext, type Locator, type Page } from '@playwrigh
 import type { DataTable } from 'playwright-bdd';
 import { Given, When, Then } from '../fixtures';
 import {
-  addReactions, companyTokens, createDraft, listedProductPrices, listProduct, loginAs, loginCompanyWithListedProduct, operatorDecide,
-  orderProduct, saveRevision, signSignupToken, signupCompany, submitDraft, type Role,
+  addReactions, companyTokens, createDraft, listProduct, loginAs, loginCompanyWithListedProduct, operatorDecide,
+  ON_DEV, orderProduct, referenceProducts, saveRevision, signSignupToken, signupCompany, submitDraft, type Role,
 } from '../support';
 
 // .feature의 이름 → 실제 화면. 화면 경로·이름은 frontend src/routes/paths.ts 기준(화면 흐름도 이름은 feature 메모 참고).
@@ -14,8 +14,13 @@ const SCREENS: Record<string, { path: string; heading: string }> = {
   장보기: { path: '/shop', heading: '장보기' },
 };
 const ACCESS_DENIED_SCREEN_ID = 'SCR-034';
-// .feature의 상품 이름 → 시드 상품 이름(test-data/seed.sql)
-const SEED_PRODUCTS: Record<string, string> = { A: 'QA 샘플 상품 A' };
+// 문장의 "진열 중인 상품 A·B"는 기준 상품(support.ts referenceProducts: local은 시드, dev는 실제 등록 상품)이다.
+const referenceProduct = async (name: string) => (await referenceProducts())[name as 'A' | 'B'];
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** 기준 상품이 든 세부 카테고리로 좁힌 장보기 목록. dev는 진열 상품이 많아 전체 목록 첫 화면에 없을 수 있다. */
+async function openShopList(page: Page) {
+  await page.goto(`/shop?categoryId=${(await referenceProducts()).categoryId}`);
+}
 
 Given('{word} 계정으로 로그인해 있고', async ({ context }, role: string) => {
   await loginAs(context, role as Role);
@@ -38,9 +43,10 @@ Then(/^(기업 대시보드|운영자 요청 목록|장보기)이 보인다$/, a
 });
 
 // ---- shopping.feature ----
-Given('진열 중인 상품 {word}의 가격은 {}원이다', async ({ playwright, baseURL }, name: string, price: string) => {
-  const prices = await listedProductPrices(playwright.request, baseURL!);
-  expect(prices[SEED_PRODUCTS[name]]).toBe(Number(price.replaceAll(',', '')));
+Given('진열 중인 상품 {word}의 가격은 {}원이다', async ({}, name: string, price: string) => {
+  const product = await referenceProduct(name);
+  // dev는 실제 상품이라 가격이 문장과 다르다. 확인하지 않고 이어지는 단계는 실제 상품을 쓴다.
+  if (!ON_DEV) expect(product.price).toBe(Number(price.replaceAll(',', '')));
 });
 
 Given('소비자 {word}이 로그인해 있고', async ({ context }, _consumer: string) => {
@@ -48,9 +54,9 @@ Given('소비자 {word}이 로그인해 있고', async ({ context }, _consumer: 
 });
 
 When('{word}이 상품 {word}를 {int}개 바로 구매하면', async ({ page }, _consumer: string, name: string, quantity: number) => {
-  const productName = SEED_PRODUCTS[name];
-  await page.goto('/shop');
-  await page.getByRole('link', { name: new RegExp(productName) }).first().click();
+  const productName = (await referenceProduct(name)).name;
+  await openShopList(page);
+  await page.getByRole('link', { name: new RegExp(escapeRegExp(productName)) }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: productName })).toBeVisible();
   for (let count = 1; count < quantity; count += 1) {
     await page.getByRole('button', { name: '수량 늘리기' }).first().click();
@@ -82,9 +88,9 @@ async function tabTo(page: Page, target: Locator, maxPresses = 80) {
 }
 
 When('{word}이 키보드만으로 상품 {word}를 {int}개 바로 구매하면', async ({ page }, _consumer: string, name: string, quantity: number) => {
-  const productName = SEED_PRODUCTS[name];
-  await page.goto('/shop');
-  await tabTo(page, page.getByRole('link', { name: new RegExp(productName) }).first());
+  const productName = (await referenceProduct(name)).name;
+  await openShopList(page);
+  await tabTo(page, page.getByRole('link', { name: new RegExp(escapeRegExp(productName)) }).first());
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: productName })).toBeVisible();
   for (let count = 1; count < quantity; count += 1) {
@@ -535,57 +541,58 @@ Then('키워드 칸에 1차 분석 키워드가 채워져 있다', async ({ page
 });
 
 // ---- shopping.feature ----
-// 시드 기존 상품 B(test-data/seed.sql)와 같은 세부 카테고리(9003)에 테스트 상품 T를 진열한다.
+// 기준 기존 상품 B와 같은 세부 카테고리에 테스트 상품 T를 진열한다(saveRevision이 기준 세부 카테고리를 쓴다).
 Given('진열 중인 기존 상품 B와 진열 중인 테스트 상품 T가 같은 카테고리에 있고', async ({ playwright, baseURL }) => {
   const side = await playwright.request.newContext({ baseURL: baseURL! });
   const company = await signupCompany(side);
   const product = await listProduct(side, playwright.request, baseURL!, company.token);
-  shoppingProducts.set(playwright, { B: 'QA 샘플 상품 B', T: product.name });
+  shoppingProducts.set(playwright, { B: (await referenceProduct('B')).name, T: product.name });
   await side.dispose();
 });
 const shoppingProducts = new WeakMap<object, Record<string, string>>();
 
 When('C1이 장보기 상품 목록을 보면', async ({ page }) => {
-  await page.goto('/shop');
-  await page.getByRole('group', { name: '분류' }).getByRole('button', { name: 'QA 카테고리' }).click();
+  await openShopList(page);
 });
 
 Then('목록에 상품 B와 상품 T가 모두 있다', async ({ page, playwright }) => {
   const names = shoppingProducts.get(playwright)!;
-  for (const name of [names.B, names.T]) await expect(page.getByRole('link', { name: new RegExp(name.replace(/[[\]]/g, '\\$&')) })).toBeVisible();
+  for (const name of [names.B, names.T]) await expect(page.getByRole('link', { name: new RegExp(escapeRegExp(name)) })).toBeVisible();
 });
 
 When('C1이 상품 A 상세 화면을 보면', async ({ page }) => {
-  await page.goto('/shop');
-  await page.getByRole('link', { name: new RegExp(SEED_PRODUCTS.A) }).first().click();
+  await page.goto(`/shop/products/${(await referenceProduct('A')).id}`);
 });
 
 Then('상품 A의 상품명, 가격 {}원, 용량\\/구성, 소개문, 대표 이미지가 보인다', async ({ page }, price: string) => {
+  const product = await referenceProduct('A');
   const main = page.getByRole('main');
-  await expect(main.getByRole('heading', { level: 1, name: SEED_PRODUCTS.A })).toBeVisible();
-  await expect(main.getByText(`${price}원`).first()).toBeVisible();
+  await expect(main.getByRole('heading', { level: 1, name: product.name })).toBeVisible();
+  // dev는 실제 상품이라 가격이 문장과 달라 실제 가격으로 본다.
+  await expect(main.getByText(`${ON_DEV ? product.price.toLocaleString('ko-KR') : price}원`).first()).toBeVisible();
   await expect(main.getByText('용량·구성')).toBeVisible();
-  await expect(main.getByText('QA 테스트용 기존 상품 A')).toBeVisible();
+  // 소개문은 첫 줄 앞부분만 본다(dev 실제 상품 소개문은 길다).
+  await expect(main.getByText(product.description!.trim().split('\n')[0].slice(0, 30))).toBeVisible();
   // 대표 이미지는 상품 이름을 대체 텍스트로 쓴다. 불러오지 못하면 화면이 img를 빼고 빈 자리를 보인다(frontend ProductImage).
-  // 시드 이미지 파일은 scripts/test-env.sh(임시 환경)와 dev 이미지 저장소에 따로 둔다(docs/test-env.md).
-  await expect(main.getByRole('img', { name: SEED_PRODUCTS.A })).toBeVisible();
+  // local 시드 이미지 파일은 scripts/test-env.sh가 둔다. dev는 실제 상품이라 이미지가 저장소에 있다.
+  await expect(main.getByRole('img', { name: product.name })).toBeVisible();
 });
 
 /** 상품 상세에서 수량을 정해 장바구니에 담는다. */
 async function addToCart(page: Page, name: string, quantity: number) {
-  await page.goto('/shop');
-  await page.getByRole('link', { name: new RegExp(name) }).first().click();
+  await openShopList(page);
+  await page.getByRole('link', { name: new RegExp(escapeRegExp(name)) }).first().click();
   for (let count = 1; count < quantity; count += 1) await page.getByRole('button', { name: '수량 늘리기' }).click();
   await page.getByRole('button', { name: '장바구니 담기' }).click();
   await expect(page.getByRole('button', { name: /장바구니, \d+개 담김/ })).toBeVisible();
 }
-When('C1이 상품 A를 {int}개 장바구니에 담으면', async ({ page }, quantity: number) => addToCart(page, SEED_PRODUCTS.A, quantity));
-Given('C1이 상품 A를 {int}개 장바구니에 담았고', async ({ page }, quantity: number) => addToCart(page, SEED_PRODUCTS.A, quantity));
+When('C1이 상품 A를 {int}개 장바구니에 담으면', async ({ page }, quantity: number) => addToCart(page, (await referenceProduct('A')).name, quantity));
+Given('C1이 상품 A를 {int}개 장바구니에 담았고', async ({ page }, quantity: number) => addToCart(page, (await referenceProduct('A')).name, quantity));
 
 Then('장바구니에 상품 A 수량 {int}가 보인다', async ({ page }, quantity: number) => {
   await page.getByRole('button', { name: /장바구니, \d+개 담김/ }).click();
   const cart = page.getByRole('dialog').last();
-  await expect(cart.getByText(SEED_PRODUCTS.A)).toBeVisible();
+  await expect(cart.getByText((await referenceProduct('A')).name)).toBeVisible();
   await expect(cart.getByRole('status').or(cart.getByRole('spinbutton')).first()).toHaveText(String(quantity)).catch(async () => {
     await expect(cart).toContainText(String(quantity));
   });
