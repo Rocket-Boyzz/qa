@@ -116,12 +116,13 @@ backend는 `AI_BASE_URL=http://ai:8000`으로 ai 컨테이너를 부릅니다(`d
 
 #### 맥미니 runner 준비 (2026-11-11 해 둠)
 
-조직 runner 두 개(Settings > Actions > Runners). 맥미니 M4·24GB, 사용자 `parktaejung`의 로그인 사용자 서비스(`./svc.sh`)로 돈다.
+조직 runner 세 개(Settings > Actions > Runners). 맥미니 M4·24GB, 사용자 `parktaejung`의 로그인 사용자 서비스(`./svc.sh`)로 돈다.
 
 | runner | 폴더 | 라벨 | 맡는 일 |
 |---|---|---|---|
 | `macmini-1` | `~/actions-runner` | `macmini`, `qa` | qa Test env·Test dev(`QA_RUNS_ON=["self-hosted","macmini","qa"]`)와 다른 레포 CI |
 | `macmini-2` | `~/actions-runner-2` | `macmini` | 다른 레포 CI |
+| `macmini-3` | `~/actions-runner-3` | `macmini` | 다른 레포 CI(2026-11-12 추가) |
 
 - qa 작업은 `qa` 라벨로 `macmini-1`에만 보낸다. Test env의 고정 포트가 같은 PC에서 겹치지 않게 하려는 것이다
 - frontend·backend·ai의 `ci.yml`·`request-dev-deploy.yml`과 infra `deploy-dev.yml`은 각 레포 변수 `CI_RUNS_ON`(지금 `["self-hosted","macmini"]`)을 따른다. 조직이 Free 플랜이라 비공개 레포는 조직 변수를 읽지 못해서 레포마다 둔다. 맥미니가 꺼져 있으면 레포마다 지운다:
@@ -137,7 +138,10 @@ backend는 `AI_BASE_URL=http://ai:8000`으로 ai 컨테이너를 부릅니다(`d
   ```
   지금 3.13.17이 있다. 워크플로의 `python-version`을 바꾸면 그 버전도 같은 방법으로 넣어야 한다(없으면 setup-python 단계에서 `sudo: a password is required`로 실패). 비밀번호 없는 sudo는 모든 워크플로에 root를 주는 셈이라 쓰지 않는다
 - FileVault가 켜져 있어 자동 로그인을 쓸 수 없다. 재부팅·정전 뒤에는 누군가 로그인해야 runner와 OrbStack이 뜬다(그동안은 위처럼 변수를 지워 GitHub 서버로)
-- runner를 더 두려면(24GB라 3개까지) 폴더를 따로 만들어 `config.sh`를 이름만 `macmini-3`으로 다시 실행한다. 등록 토큰은 `gh api -X POST orgs/Rocket-Boyzz/actions/runners/registration-token -q .token`(조직 관리자, `admin:org` 권한)으로 받으면 화면에 남지 않는다
+- 각 runner 폴더의 `.env`에 아래 두 줄이 있어야 한다. runner를 새로 만들 때 `.path`(docker 경로)와 함께 꼭 넣는다
+  - `DOCKER_CONFIG=<runner 폴더>/.docker`: 그 폴더의 `config.json`은 `{"auths":{},"credHelpers":{"runner.invalid":"none"}}`, `cli-plugins`는 `~/.docker/cli-plugins`로 심링크. 로그인 정보가 없으면 docker가 키체인을 고르는데, 서비스로 도는 runner는 키체인 확인 창을 못 띄워 ECR 로그인이 `User interaction is not allowed (-25308)`로 실패한다
+  - `COPYFILE_DISABLE=1`: macOS tar가 `._<파일명>`(확장 속성)을 넣지 않게 한다. 넣으면 infra 배포에서 서버 Grafana가 그 파일을 yaml로 읽다 멈췄다(2026-11-12, infra #38)
+- runner는 24GB라 3개가 적당하다. 더 두려면 폴더를 따로 만들어 `config.sh`를 이름만 바꿔 다시 실행한다. 등록 토큰은 `gh api -X POST orgs/Rocket-Boyzz/actions/runners/registration-token -q .token`(조직 관리자, `admin:org` 권한)으로 받으면 화면에 남지 않는다
 
 ### GitHub Secret (qa 레포에 등록)
 
