@@ -62,6 +62,11 @@ services:
       STORAGE_TYPE: local
       # 컨테이너 사용자(app)는 /app에 쓸 수 없어 기본 폴더(./build/local-storage)에는 이미지를 저장하지 못한다.
       ROCKET_STORAGE_LOCAL_DIR: /tmp/local-storage
+      # 이미지 주소를 frontend(nginx)의 /local-storage로 만든다. backend는 로컬 파일을 내려 주지 않아서다(docker/frontend-nginx.conf).
+      IMAGE_PUBLIC_BASE_URL: http://localhost:${FRONTEND_PORT:-3000}/local-storage
+    volumes:
+      # 이미지 폴더를 frontend와 나눠 쓴다. 폴더는 scripts/test-env.sh가 만들고 누구나 쓰게 열어 둔다(backend 컨테이너 사용자가 쓸 수 있게).
+      - ./.local-storage:/tmp/local-storage
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:
@@ -93,6 +98,8 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    volumes:
+      - ./.local-storage:/srv/local-storage:ro
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:80"
     healthcheck:

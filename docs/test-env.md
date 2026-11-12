@@ -92,7 +92,7 @@ SQL로 `consumer` 행을 직접 넣고 accessToken을 서명하는 방법도 있
 | LLM | ai의 인사이트·1차 분석(요소 분해·카테고리 분류)·설명 초안이 LLM을 부른다 | `OPENAI_API_KEY`를 compose에 넘기지 않고 ai에 `LLM_MODE=mock`을 켠다(ai ROC-243). mock은 입력을 그대로 옮긴 고정 형식 응답이라 문장 품질은 보지 않는다. 네이버 결과가 ok인 요소의 트렌드 해석은 mock이 아니지만, backend에 네이버 키가 없어 항목이 모두 failed로 가므로 부르지 않는다 |
 | 네이버 트렌드 API | backend가 호출한다(ROC-226, 키 `NAVER_DATALAB_*`·`NAVER_SEARCHAD_*`) | 키를 넣지 않는다. 비우면 backend가 부르지 않고 요소를 failed(AUTH)로 둔다(TC-AIREG-009가 이 상태를 쓴다) |
 | 소셜 로그인(카카오·네이버·구글) | backend가 제공자 서버를 호출한다 | `*_CLIENT_ID/SECRET`을 넣지 않는다. 비우면 호출 없이 400 `UNSUPPORTED_PROVIDER` |
-| 이미지 저장소(S3) | | `STORAGE_TYPE=local`, 저장 폴더를 `/tmp/local-storage`로 둔다(컨테이너 사용자가 `/app`에 쓸 수 없어서) |
+| 이미지 저장소(S3) | | `STORAGE_TYPE=local`, 저장 폴더를 `/tmp/local-storage`로 둔다(컨테이너 사용자가 `/app`에 쓸 수 없어서). backend는 로컬 파일을 내려 주지 않아, 이 폴더를 qa의 `.local-storage/`로 frontend(nginx)와 나눠 쓰고 `IMAGE_PUBLIC_BASE_URL=http://localhost:3000/local-storage`로 nginx가 내려 준다(dev의 CloudFront `/product-images/*`와 같은 역할). `up`이 시드 상품 A·B 사진(1×1 PNG)도 이 폴더에 둔다 |
 
 backend는 `AI_BASE_URL=http://ai:8000`으로 ai 컨테이너를 부릅니다(`docker-compose.test.yml`). `AI_SERVICE_TOKEN`은 양쪽 다 비워 서비스 토큰 검증을 하지 않습니다. ai는 LLM mock으로 작업을 끝냅니다(위 LLM 행). "AI 서버에 요청이 가지 않는다"는 ai 컨테이너 접근 로그의 `POST /ai/v1/insights` 줄 수로 확인합니다(컨테이너 이름 `naeil-qa-ai-1`, 바꾸려면 `AI_CONTAINER`).
 
@@ -163,6 +163,13 @@ PASSWORD="$OPERATOR_PASSWORD" python3 -I scripts/spring_scrypt.py   # 출력한 
 infra 담당은 backend 서버에서 `psql`에 `-v operator_hash='<해시>'`를 주고 `test-data/seed.sql`을 실행한다(`on conflict do nothing`이라 다시 실행해도 같다). 해시에 `$`가 있어 작은따옴표로 감싼다. 비밀번호를 바꾸면 시드는 기존 계정을 덮어쓰지 않으므로 `update operator set "passwordHash" = '<새 해시>' where "loginId" = 'qa_operator';`를 실행한다.
 
 2026-11-11 적재함(카테고리 3·이미지 2·상품 2·운영자 1). qa Environment `dev`의 `JWT_SECRET`도 같은 날 등록됐다.
+
+시드 상품 A·B의 사진 파일도 dev 이미지 저장소에 있어야 상품 상세에 대표 이미지가 보인다(TC-SHOP-005). infra 담당이 아무 작은 이미지로 두 파일을 올린다.
+
+```bash
+aws s3 cp <작은 이미지> s3://<infra Environment dev의 IMAGE_BUCKET>/product-images/qa-sample-a.jpg --region ap-northeast-2
+aws s3 cp <작은 이미지> s3://<IMAGE_BUCKET>/product-images/qa-sample-b.jpg --region ap-northeast-2
+```
 
 배포 뒤 자동 실행(infra Deploy dev가 이 워크플로를 부르는 방식)은 하지 않기로 했다(2026-11-11). 필요해지면 qa에 Actions 쓰기 권한만 준 토큰을 infra Secret으로 두고 Deploy dev 끝에 `gh workflow run test-dev.yml -R Rocket-Boyzz/qa --ref develop -f backend_ref=… -f frontend_ref=…`를 더한다.
 

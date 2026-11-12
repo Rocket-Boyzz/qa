@@ -566,8 +566,9 @@ Then('상품 A의 상품명, 가격 {}원, 용량\\/구성, 소개문, 대표 �
   await expect(main.getByText(`${price}원`).first()).toBeVisible();
   await expect(main.getByText('용량·구성')).toBeVisible();
   await expect(main.getByText('QA 테스트용 기존 상품 A')).toBeVisible();
-  // 시드 상품 사진 파일은 저장소에 없어(test-data/seed.sql) 깨진 이미지로 뜬다. 대표 이미지 자리(img)가 있는지까지만 본다.
-  await expect(main.locator('img').first()).toBeAttached();
+  // 대표 이미지는 상품 이름을 대체 텍스트로 쓴다. 불러오지 못하면 화면이 img를 빼고 빈 자리를 보인다(frontend ProductImage).
+  // 시드 이미지 파일은 scripts/test-env.sh(임시 환경)와 dev 이미지 저장소에 따로 둔다(docs/test-env.md).
+  await expect(main.getByRole('img', { name: SEED_PRODUCTS.A })).toBeVisible();
 });
 
 /** 상품 상세에서 수량을 정해 장바구니에 담는다. */
