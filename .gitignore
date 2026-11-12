@@ -29,3 +29,5 @@ performance/.jmeter/
 
 # 테스트 환경 소스 체크아웃 위치(Actions). docs/test-env.md
 .src/
+# 테스트 환경 이미지 폴더(scripts/test-env.sh)
+.local-storage/
