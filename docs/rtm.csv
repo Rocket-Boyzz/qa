@@ -85,7 +85,7 @@ AC-08,latest,인수조건,"상세 조회·장바구니 담기·가상 구매가 
 AC-09,latest,인수조건,고유 조회자 100명 중 가상 구매자 15명이면 반복 구매·장바구니와 관계없이 전환율 15%를 표시한다,Must,TC-DASH-004;TC-DASH-005;TC-DASH-006,BE;E2E,자동,작성,일부 통과: TC-DASH-004·005·006 API 전부(Test env(develop) 2026-11-09 run 42565625283). TC-DASH-004 E2E는 frontend @todo. P0. FR-033·FR-034·BR-007·BR-008. qa api-tests 연결(ROC-74)
 AC-10,latest,인수조건,기업 A가 기업 B 상품의 대시보드나 AI 인사이트를 요청하면 거부하고 데이터를 반환하지 않는다,Must,TC-AUTH-007;TC-AUTH-009,BE;API,자동,통과,TC-AUTH-007·009 API 4건 통과(Test env(develop) 2026-11-09 run 42565625283). P0. FR-003·BR-005·BR-006·NFR-006. qa api-tests 연결(ROC-74·ROC-234)
 AC-11,latest,인수조건,"스키마·인용 수치·금지 표현·소표본 근거 검사를 통과한 7개 항목 인사이트만 보이고, 위반 시 노출하지 않고 제한 횟수 안에서 재생성한다",Must,TC-AI-003;TC-AI-006;TC-AI-007;TC-AI-008;TC-AI-009;TC-AI-014;TC-AI-032;TC-AI-033,AI,예정,작성,P0. FR-042·AIR-005-009. TC는 conclusion 포함 8개 항목 기준(ADR-030 제안)
-NFR-001,latest,비기능,조회·가상 구매 2종 이벤트 정상 수집률 99% 이상,Must,TC-EVT-007,PERF,예정,작성,시나리오별 발생 이벤트와 DB 대조. 동시 5명(2026-11-10 결정)
+NFR-001,latest,비기능,조회·가상 구매 2종 이벤트 정상 수집률 99% 이상,Must,TC-EVT-007,PERF,자동,통과,기준: 동시 5명(2026-11-10 결정). 로컬 측정 2026-11-12(performance/events.sh): 소비자 5명이 상품 3개에 100번씩 상세 조회 이벤트 500건·가상 주문 500건을 보내 behaviorEvent 저장 각 500건(100%). 가상 구매는 POST /virtual-orders가 기록(ADR-028). 1명당 요청 수는 QA 기본값. 운영 환경 미측정
 NFR-002,latest,비기능,이벤트 누락·중복률 1% 미만,Must,TC-EVT-008,BE;DB;API;FE,예정,작성,베타 기간 일일 점검
 NFR-003,latest,비기능,주요 지표와 원천 데이터 재계산 결과 100% 일치,Must,TC-DASH-003;TC-DASH-004;TC-DASH-007,BE;API,예정,작성,P0. 조회·가상 구매 수·전환율·일·주별 추이 독립 재계산
 NFR-004,latest,비기능,"AI 인용 수치 일치율 100%, 검증 시나리오 10종 중 9종 이상 핵심 패턴 식별",Must,TC-AI-006;TC-AI-017,AI,예정,작성,"시나리오 평가는 LLM 실제 호출, release 단계 실행"

@@ -21,20 +21,51 @@ JMeter 스크립트를 둡니다. 매 PR이 아니라 주요 변경이나 릴리
 
 ## 테스트 케이스
 
-성능 TC는 `.feature` 대신 이 표로 씁니다(`test-cases/README.md` "BDD 형식이 맞지 않는 테스트"). TC ID는 `docs/rtm.csv`에 배정된 번호를 씁니다. 실행 스크립트가 있는 TC는 TC-DASH-015뿐이고, TC-EVT-007은 아직 표만 있습니다.
+성능 TC는 `.feature` 대신 이 표로 씁니다(`test-cases/README.md` "BDD 형식이 맞지 않는 테스트"). TC ID는 `docs/rtm.csv`에 배정된 번호를 씁니다. 실행 스크립트는 TC-EVT-007이 `performance/events.sh`, TC-DASH-015가 `performance/dashboard.sh`입니다.
 
 ### TC-EVT-007 이벤트 정상 수집률 (NFR-001, P0)
 
 | 항목 | 내용 |
 |---|---|
-| 대상 | `POST /api/v1/events` (product_view·virtual_purchase) |
-| 측정 조건 | 진열 중인 상품 여러 개에 소비자 5명이 동시에 이벤트를 보낸다. 이벤트 ID는 모두 새 값 |
-| 기준값 | DB `behaviorEvent`에 저장된 건수 ÷ 보낸 건수 ≥ 99% (조회·가상 구매 각각) |
-| 측정 방법 | JMeter가 보낸 이벤트 ID 목록을 남기고, 실행 뒤 DB에서 같은 ID로 저장 건수를 센다. 2xx로 응답했는데 저장되지 않은 건과, 오류로 응답한 건을 나눠 적는다 |
-| 기대값 재계산 | 보낸 이벤트 ID 목록과 `behaviorEvent.id`를 대조하면 손으로 다시 셀 수 있다 |
+| 대상 | 상세 조회: `POST /api/v1/events`(product_view). 가상 구매: `POST /api/v1/virtual-orders`. 가상 구매 이벤트는 브라우저가 보낼 수 없고 가상 주문이 같은 트랜잭션에서 기록한다(ADR-028, TC-EVT-001) |
+| 측정 조건 | 진열 상품 3개, 소비자 5명이 동시에 각자 100번 반복한다. 한 번 반복 = 무작위 상품 하나에 상세 조회 이벤트 1건(묶음에 1건, 새 이벤트 ID) + 같은 상품 바로 구매 1건(수량 1, 새 Idempotency-Key). 대기 시간 없이 보낸다. 합계 조회 500건·구매 500건 |
+| 기준값 | 저장된 건수 ÷ 보낸 건수 ≥ 99% (조회·가상 구매 각각) |
+| 측정 방법 | JMeter가 보낸 이벤트 ID와 받은 주문 ID를 jtl에 남기고, 실행 뒤 DB `behaviorEvent`와 대조한다. 조회는 같은 ID의 product_view 행, 구매는 이번에 만든 소비자들의 virtual_purchase 행을 센다. 성공 응답인데 저장되지 않은 건과, 오류로 응답한 건(상태 코드별)을 나눠 적는다 |
+| 기대값 재계산 | 보낸 건수는 jtl의 `event-view`·`order` 줄 수다. `results/events.jtl`의 `eventId`와 `behaviorEvent.id`, `orderId`와 `behaviorEvent."virtualOrderId"`를 대조하면 손으로 다시 셀 수 있다 |
 
-- 메모: 동시 사용자 5명은 2026-11-10 팀 결정이다. 1명당 요청 수·지속 시간은 아직 정하지 않았다. 정해지면 측정 조건에 적는다
+- 메모: 동시 사용자 5명은 2026-11-10 팀 결정이다. 1명당 100번 반복·대기 없음은 QA가 정한 기본값이다(요구사항에 숫자가 없다). 팀이 1명당 요청 수·지속 시간을 정하면 측정 조건에 적는다
+- 메모: 구매가 조회마다 1건이라 실제 전환율보다 훨씬 많다. 구매는 주문 저장과 이벤트 기록이 한 트랜잭션이라 수집률을 보려면 주문 요청이 많을수록 좋다고 봤다
 - 메모: 프론트의 재시도·임시 큐(QA-04, TC-EVT-006)를 거친 수집률인지, 서버가 받은 요청 기준인지 팀 확인 필요. 이 표는 서버가 받은 요청 기준이다
+
+#### 실행
+
+테스트 환경이 떠 있어야 합니다(`scripts/test-env.sh up`). DB를 직접 읽으므로 dev 서버에는 쓰지 않습니다. 처음 한 번 `.venv`(api-tests 의존성)가 필요합니다.
+
+```bash
+performance/events.sh   # 준비(새 기업·상품 3개·소비자 5명) → JMeter 동시 전송(약 5초) → DB 대조. 하나라도 99% 미만이면 종료 코드 1
+```
+
+| 환경변수 | 내용 | 기본값 |
+|---|---|---|
+| `CONSUMERS`, `PRODUCTS`, `LOOPS` | 동시 소비자 수(= JMeter 스레드 수), 진열 상품 수, 소비자 1명의 반복 | 5, 3, 100 |
+| `PYTHON`, `BACKEND_URL`, `PG*` | api-tests 의존성이 있는 파이썬, backend·DB 주소(`api-tests/support.py`와 같다) | `.venv/bin/python`, 테스트 환경 기본값 |
+
+- 매번 새 소비자를 만든다. 구매는 소비자 기준으로 세므로 이전 실행의 주문이 섞이지 않는다.
+- 결과: `performance/results/events.jtl`(요청마다 한 줄, `eventId`·`orderId` 열 포함), 준비한 값 `events.properties`, JMeter 로그 `jmeter.log`.
+
+#### 결과 (2026-11-12, 로컬)
+
+환경: MacBook(Apple M2), OrbStack Docker, 테스트 환경 `docker-compose.test.yml`(backend는 옆 폴더 develop `d27eddc`로 2026-11-12 10:31에 빌드한 이미지). JMeter 5.6.3(Java 18). 같은 환경을 다른 작업도 쓰고 있었다.
+
+| 종류 | 보냄 | 저장 | 성공 응답인데 저장 안 됨 | 오류 응답 | 수집률 | 99% |
+|---|---|---|---|---|---|---|
+| 상세 조회(product_view) | 500 | 500 | 0 | 0 | 100.00% | 통과 |
+| 가상 구매(virtual_purchase) | 500 | 500 | 0 | 0 | 100.00% | 통과 |
+
+판정: **통과**. 1,000건을 약 4초에 보냈다(초당 약 260건, 평균 응답 15 ms, 최대 303 ms).
+
+- 판정이 실제로 실패하는지 확인했다: jtl의 이벤트 ID 10개를 없는 값으로 바꾸면 조회가 490/500(98.00%)으로 실패하고 종료 코드 1이다.
+- 로컬 Docker라 네트워크 왕복이 거의 없다. 운영의 수집률로 쓰지 말고 "동시 5명이 쉬지 않고 보내도 서버가 받은 요청은 빠짐없이 저장한다"는 근거로만 쓴다.
 
 
 ### TC-DASH-015 대시보드 표시 시간 (NFR-010, P2)
