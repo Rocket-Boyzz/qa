@@ -1,9 +1,9 @@
 Feature: AI 상품 등록 도우미
   기업이 상품 등록을 시작할 때 AI가 돕는다. 1차 분석(한 줄 소개 → 카테고리·요소·외부 트렌드)과
-  2차 설명 초안(기업 입력 → 소비자용 설명 초안과 브랜드·부적절 내용 검사)으로 나뉜다.
+  2차 설명 초안(기업 입력 → 소비자용 설명 초안과 브랜드·부적절 내용 검사), 대표 이미지 생성(상품 정보 → 카테고리 스타일 이미지 1장과 경고 검사)으로 나뉜다.
   AI는 기업이 입력한 사실(가격·용량 등)을 바꾸지 않고, 검사에 걸린 초안을 다시 만들지 않는다.
-  근거: ADR-013(202 + 작업 조회), ADR-014(금지어 초안 재생성 없음), ADR-017(입력 보호), AI 서버 API 명세서 §5,
-  ai 저장소 ADR 2026-11-05 상품 설명 초안 생성(ROC-89)
+  근거: ADR-013(202 + 작업 조회), ADR-014(금지어 초안 재생성 없음), ADR-017(입력 보호), ADR-072(대표 이미지 생성), AI 서버 API 명세서 §5,
+  ai 저장소 ADR 2026-11-05 상품 설명 초안 생성(ROC-89), 2026-11-12 대표 이미지 생성(ROC-300)
 
   # ── 1차 분석 · 외부 트렌드 (ROC-88) ──
   # 메모: 아래 TC-AIREG-005는 ai PR #77(ROC-88 주별 지수) 병합 뒤에 썼다. 이미 구현된 동작이라 @todo를 지우면 처음부터 통과할 수 있다.
@@ -499,3 +499,631 @@ Feature: AI 상품 등록 도우미
     When 실제 LLM으로 상품 등록 평가를 실행하면
     Then 필수 항목을 모두 채운 건은 27건 이상이다
     And 평가 결과는 진입 경로별로 나뉘어 있다
+
+  # ── 대표 이미지 생성 (POST /api/v1/product-image-generations · POST /ai/v1/image-drafts, ROC-304) ──
+  # 근거: 공통 ADR-072(Confluence "ADR 2026-11-12 대표 이미지는 상품 정보로만 1장 생성…", 상태 제안),
+  #   ai 저장소 ADR docs/adr/2026-11-12-product-image-generation.md(ROC-300, 상태 확정). 아래 값·오류 코드는 모두 이 두 ADR에서 가져왔다
+  # 메모: 2026-11-12 기준 ai(ROC-302)·backend(ROC-303)·frontend(ROC-306) origin/develop에 구현이 없다. 구현에서 이름·문구가 정해지면 원본부터 고친다
+  # 메모: 이름 규칙. 생성 그룹(generationGroupId)은 G1·G2, 생성 이미지는 N1·N2, 기업이 올린 이미지는 I1이다
+  # 메모: @API·@E2E 시나리오는 두지 않았다. api-tests/test_ai_register.py가 이 파일의 @API 시나리오를 모두 실행해, 연결 코드 없이 넣으면 실패한다.
+  #   구현 뒤 mock 샘플(TC-AIREG-036)로 생성 → 적용 흐름을 @API·@E2E로 더한다
+
+  # 설계 기법: 정상 흐름
+  # 기준: AI 서버는 202로 접수하고, 작업 조회 결과에 style·promptVersion·image(WebP 1024×1024 base64)·check를 담는다(ai ADR 결정 2)
+  @TC-AIREG-021 @P2 @FR-020 @AI
+  Scenario: 대표 이미지 생성 요청은 바로 접수하고 작업 조회로 WebP 이미지 1장을 돌려준다
+    Given 필수 입력이 모두 있는 대표 이미지 생성 요청이 있고
+    When 대표 이미지 생성을 요청하면
+    Then 응답 상태 코드는 202이다
+    And 작업 종류는 image_draft다
+    And 작업이 끝나면 결과에 style·promptVersion·image·check가 있다
+    And 결과 이미지는 image/webp 형식의 1024×1024 1장이다
+
+  # 설계 기법: 동등 분할 (필수 4칸 중 하나씩 빈 경우)
+  # 기준: 필수 누락은 400 REQUIRED_FIELD_MISSING(details.fields)(ai ADR 결정 2 오류). keywords는 선택이다
+  @TC-AIREG-021 @P2 @FR-020 @AI
+  Scenario Outline: 대표 이미지 생성 필수 입력이 비어 있으면 만들지 않고 빠진 칸을 알려 준다
+    Given 대표 이미지 생성 요청에서 <필수 칸>이 비어 있고
+    When 대표 이미지 생성을 요청하면
+    Then 응답 상태 코드는 400이다
+    And 오류 코드는 REQUIRED_FIELD_MISSING이다
+    And 오류 상세의 빠진 칸 목록에 <필수 칸>이 있다
+
+    Examples:
+      | 필수 칸         |
+      | name            |
+      | categoryName    |
+      | midCategoryCode |
+      | keyFeatures     |
+
+  # 설계 기법: 결정 표 (생성 모델에 넘기는 입력 / 넘기지 않는 입력)
+  # 기준: 가격·용량(unitLabel·totalAmount)·설명은 받지 않는다. 이미지에 숫자를 넣지 않기 위해서다. 패키지 제목은 name 그대로다(ai ADR 결정 2, ROC-156)
+  # 메모: 요청에 받지 않는 칸(price 등)이 오면 무시할지 400으로 막을지 ADR에 없다. 여기서는 생성 모델에 넘어가지 않는지만 본다
+  @TC-AIREG-021 @P2 @FR-020 @AI
+  Scenario: 이미지 생성 모델에는 상품명을 패키지 제목으로 넘기고 가격·총량 숫자는 넘기지 않는다
+    Given 상품명이 "트러플 짜장라면"인 대표 이미지 생성 요청에 가격 3900원과 총량 500g이 함께 있고
+    When 대표 이미지 생성을 요청하면
+    Then 이미지 생성 모델에 넘긴 지시문에 패키지 제목 "트러플 짜장라면"이 있다
+    And 이미지 생성 모델에 넘긴 지시문에 3900과 500g이 없다
+
+  # 설계 기법: 정상 흐름
+  # 기준: backend 202 { jobId, type: "image_draft", status, statusUrl, attemptNo, remainingRetries }, 생성 그룹당 처음 1회 + 재시도 2회(ai ADR 결정 3)
+  @TC-AIREG-021 @P2 @FR-020 @BE
+  Scenario: 새 생성 그룹의 첫 대표 이미지 생성 요청은 첫 시도로 접수하고 재시도 2회가 남는다
+    Given 기업 K 계정으로 로그인해 있고
+    And 생성 그룹 G1에 생성 시도가 없고
+    When 기업 K가 G1으로 대표 이미지 생성을 요청하면
+    Then 응답 상태 코드는 202이다
+    And 작업 종류는 image_draft다
+    And 응답의 상태 조회 주소는 /api/v1/ai-jobs/{jobId}이다
+    And 응답의 시도 번호는 1이고 남은 재시도는 2회다
+
+  # 설계 기법: 상태 변화 (AI COMPLETED → 저장 → 결과 변환)
+  # 기준: backend가 AI COMPLETED를 처음 받으면 이미지를 저장소에 올리고 productImage(imageType generated, companyId = 요청 기업)를 만든다.
+  #   결과는 { image: { id, url, mimeType }, style, check, attemptNo, remainingRetries }이고 base64는 브라우저에 보내지 않는다(ai ADR 결정 1-3, 4)
+  @TC-AIREG-021 @P2 @FR-020 @BE
+  Scenario: 생성이 끝나면 이미지를 기업 K의 생성 이미지로 저장하고 결과에는 이미지 주소만 준다
+    Given 기업 K가 생성 그룹 G1으로 요청한 대표 이미지 생성 작업 J1을 AI 서버가 끝냈고
+    When 기업 K가 J1을 조회하면
+    Then 작업 상태는 COMPLETED다
+    And 작업 결과에 이미지 ID·주소와 형식 image/webp가 있고 base64는 없다
+    And 결과 이미지는 imageType generated, 기업 K 소유로 저장돼 있다
+    And G1의 생성 기록 상태는 completed다
+
+  # 설계 기법: 동등 분할 (빈 필수값 / uuid 아닌 그룹 ID / 키워드 개수 초과)
+  # 기준: 입력 400은 설명 초안과 같은 규칙·코드(REQUIRED_FIELD_MISSING, INVALID_INPUT, TOO_MANY_KEYWORDS).
+  #   generationGroupId가 uuid가 아니면 400 INVALID_INPUT(ai ADR 결정 3 검사 순서 1). TOO_MANY_KEYWORDS는 backend ErrorCode에 이미 있다
+  @TC-AIREG-021 @P2 @FR-020 @BE
+  Scenario Outline: 입력이 규칙에 맞지 않으면 대표 이미지 생성을 접수하지 않는다
+    Given 기업 K 계정으로 로그인해 있고
+    And 대표 이미지 생성 요청에서 <입력>
+    When 기업 K가 대표 이미지 생성을 요청하면
+    Then 응답 상태 코드는 400이다
+    And 오류 코드는 <오류 코드>다
+
+    Examples:
+      | 입력                         | 오류 코드              |
+      | 생성 그룹 ID가 비어 있고     | REQUIRED_FIELD_MISSING |
+      | 상품명이 비어 있고           | REQUIRED_FIELD_MISSING |
+      | 카테고리가 비어 있고         | REQUIRED_FIELD_MISSING |
+      | 특징이 비어 있고             | REQUIRED_FIELD_MISSING |
+      | 생성 그룹 ID가 uuid가 아니고 | INVALID_INPUT          |
+      | 키워드가 11개이고            | TOO_MANY_KEYWORDS      |
+
+  # 설계 기법: 경계값 (키워드 최대 10개)
+  @TC-AIREG-021 @P2 @FR-020 @BE
+  Scenario: 키워드가 10개인 대표 이미지 생성 요청은 접수한다
+    Given 기업 K 계정으로 로그인해 있고
+    And 대표 이미지 생성 요청에서 키워드가 10개이고
+    When 기업 K가 대표 이미지 생성을 요청하면
+    Then 응답 상태 코드는 202이다
+
+  # 설계 기법: 동등 분할 (빈 필수 칸)
+  # 기준: 필수값(상품명·카테고리·특징)이 비어 있으면 "AI로 만들기"를 막는다(ai ADR 결정 6)
+  @TC-AIREG-021 @P2 @FR-020 @FE
+  Scenario Outline: 상품명·카테고리·특징 중 하나라도 비어 있으면 AI로 만들기를 누를 수 없다
+    Given 기업 K가 상품 페이지 작성 화면에 있고
+    And <빈 칸>이 비어 있고 나머지 필수 칸은 채워져 있고
+    When 기업 K가 대표 이미지 영역을 보면
+    Then "AI로 만들기" 버튼은 누를 수 없다
+
+    Examples:
+      | 빈 칸    |
+      | 상품명   |
+      | 카테고리 |
+      | 특징     |
+
+  # 기준: 생성 중에는 설명 초안과 같은 방식으로 진행 표시를 보이고, 결과 카드에는 이미지·"적용"·"다시 만들기(남은 횟수)"가 있다(ai ADR 결정 6)
+  @TC-AIREG-021 @P2 @FR-020 @FE
+  Scenario: AI로 만들기를 누르면 생성 중 진행 표시가 보이고 끝나면 결과 카드가 보인다
+    Given 기업 K가 상품명·카테고리·특징을 채운 상품 페이지 작성 화면에 있고
+    And 대표 이미지 생성이 남은 재시도 2회로 끝나도록 준비돼 있고
+    When 기업 K가 "AI로 만들기"를 누르면
+    Then 생성 중 진행 표시가 보이고
+    And 생성이 끝나면 생성 이미지와 "적용" 버튼이 있는 결과 카드가 보이고
+    And 결과 카드에 "다시 만들기" 버튼과 남은 횟수 2회가 보인다
+
+  # 설계 기법: 동등 분할 (대표 이미지 없음 / 올린 사진 / 생성 이미지)
+  # 기준: 대표 이미지 영역에는 "사진 올리기"·"AI로 만들기" 두 버튼만 두고 상황에 따라 바꾸지 않는다. 안내 문구는 ai ADR 결정 6
+  @TC-AIREG-022 @P2 @FR-020 @FE
+  Scenario Outline: 대표 이미지 영역에는 사진이 있든 없든 같은 두 버튼과 안내가 보인다
+    Given 기업 K가 상품 페이지 작성 화면에 있고
+    And 대표 이미지가 <대표 이미지>
+    When 기업 K가 대표 이미지 영역을 보면
+    Then "사진 올리기"와 "AI로 만들기" 버튼만 보이고
+    And "상품 정보(상품명·카테고리·특징·키워드)로 대표 이미지를 만듭니다." 안내가 보인다
+
+    Examples:
+      | 대표 이미지          |
+      | 없다                 |
+      | 기업이 올린 사진이다 |
+      | 생성 이미지이다      |
+
+  # 기준: "AI로 만들기"는 사진이 있든 없든 상품 정보로만 새로 만들고, 적용하면 지금 대표 이미지를 바꾼다(ADR-072 결정 1)
+  @TC-AIREG-022 @P2 @FR-020 @FE
+  Scenario: 올린 사진이 있을 때 생성 이미지를 적용하면 대표 이미지가 생성 이미지로 바뀐다
+    Given 기업 K가 올린 사진 I1이 대표 이미지 미리보기에 보이고
+    And 검사 결과가 pass인 생성 이미지 N1의 결과 카드가 보이고
+    When 기업 K가 "적용"을 누르면
+    Then 대표 이미지 미리보기에 N1이 보이고
+    And 대표 이미지 미리보기에 I1은 보이지 않는다
+
+  # 기준: backend는 categoryId로 세부 카테고리 이름(categoryName)과 중분류 네이버 코드(midCategoryCode)를 붙여 넘기고, AI 서버는 이미지 입력을 받지 않는다(ai ADR 결정 1-2, 2)
+  # 메모: 생성 요청 본문에는 이미지 칸이 없다. 같은 기업에 올린 이미지가 있어도 AI 요청이 상품 정보뿐인지 본다
+  @TC-AIREG-022 @P2 @FR-020 @BE
+  Scenario: 사진을 올린 상태에서 AI로 만들어도 AI 서버에는 상품 정보만 보낸다
+    Given 기업 K가 올린 이미지 I1이 있고
+    And 세부 카테고리 C의 이름이 "봉지라면"이고 중분류 네이버 코드가 50013960이고
+    When 기업 K가 카테고리 C로 대표 이미지 생성을 요청하면
+    Then AI 서버에 보낸 대표 이미지 생성 요청의 칸은 name·categoryName·midCategoryCode·keyFeatures·keywords뿐이다
+    And AI 서버에 보낸 categoryName은 "봉지라면"이고 midCategoryCode는 50013960이다
+
+  # 설계 기법: 상태 변화 (올린 사진 → 생성 이미지로 교체)
+  # 기준: 적용은 결과의 image.id를 수정본 저장의 mainProductImageId에 넣는 것이다. 새 "적용" API는 없다(ai ADR 결정 1-4)
+  @TC-AIREG-022 @P2 @FR-020 @BR-017 @BE
+  Scenario: 올린 사진 대신 기업 K의 생성 이미지를 대표 이미지로 저장할 수 있다
+    Given 기업 K의 등록 건 D1 최신 수정본의 대표 이미지가 기업 K가 올린 이미지 I1이고
+    And 기업 K가 대표 이미지 생성으로 받은 이미지 N1이 있고
+    When 기업 K가 대표 이미지를 N1로 바꿔 D1의 상품 정보를 저장하면
+    Then 상품 정보는 저장되고
+    And D1 최신 수정본의 대표 이미지는 N1이다
+
+  # 기준: 생성 이미지의 companyId는 요청 기업이라 기존 소유 검사를 그대로 거친다(ai ADR 결정 1-4). 다른 기업 이미지는 저장 때 400 INVALID_INPUT(TC-REG-019 메모)
+  @TC-AIREG-022 @P2 @FR-020 @BR-017 @BE
+  Scenario: 다른 기업이 만든 생성 이미지는 대표 이미지로 저장할 수 없다
+    Given 기업 K의 등록 건 D1이 있고
+    And 기업 M이 대표 이미지 생성으로 받은 이미지 N2가 있고
+    When 기업 K가 대표 이미지를 N2로 해 D1의 상품 정보를 저장하면
+    Then 상품 정보 저장은 거부되고
+    And 오류 코드는 INVALID_INPUT이다
+
+  # 설계 기법: 동등 분할 (package 중분류 / combo 중분류 / 표에 없는 코드)
+  # 기준: 중분류 네이버 코드로 스타일을 정하고 표에 없는 코드는 package다. 프롬프트 버전은 package-v2.3·combo-v2.3(ai ADR 결정 2)
+  # 메모: Jira ROC-304의 "A안·C안"은 처음 검토한 세 구도(패키지만·음식만·음식+패키지) 순서로 보고
+  #   A안 = package(패키지만), C안 = combo(조리된 음식 앞 + 패키지 뒤)로 썼다. 맞는지 확인 필요
+  # 메모: 표에 없는 코드 00000000은 예시 값이다
+  @TC-AIREG-023 @P2 @FR-020 @AI
+  Scenario Outline: 중분류에 따라 정해진 스타일로 대표 이미지를 만든다
+    Given 대표 이미지 생성 요청의 중분류 코드가 <중분류 코드>이고
+    When 대표 이미지 생성을 요청하면
+    Then 작업이 끝나면 결과 스타일은 <스타일>이고
+    And 결과 프롬프트 버전은 <프롬프트 버전>이다
+
+    Examples:
+      | 중분류 코드 | 중분류            | 스타일  | 프롬프트 버전 |
+      | 50013960    | 라면/면류         | package | package-v2.3  |
+      | 50022619    | 스낵/과자         | package | package-v2.3  |
+      | 50023159    | 아이스크림/빙수   | package | package-v2.3  |
+      | 50014240    | 밀키트            | combo   | combo-v2.3    |
+      | 50000026    | 냉동/간편조리식품 | combo   | combo-v2.3    |
+      | 00000000    | 표에 없는 코드    | package | package-v2.3  |
+
+  # 설계 기법: 동등 분할 (검사 이유 4종) + 상태 변화 (warn → 다시 만들지 않음)
+  # 기준: 비전 검사 result는 pass·warn·unchecked, reasons는 brand_trace·extra_text·title_mismatch·props다.
+  #   검사는 경고만 하고 warn이어도 다시 만들거나 결과를 막지 않는다(ai ADR 결정 2 check, ADR-072 결정 5)
+  @TC-AIREG-024 @P1 @FR-020 @AIR-004 @AI
+  Scenario Outline: 생성 이미지가 검사에 걸려도 다시 만들지 않고 경고와 이유를 붙여 끝낸다
+    Given 이미지 검사 LLM이 생성 이미지에서 <이유>를 찾고
+    When 대표 이미지 생성을 요청하면
+    Then 대표 이미지 생성 작업 상태는 COMPLETED다
+    And 결과의 이미지 검사는 warn이고 이유는 <이유>다
+    And 이미지 생성 시도는 1번이다
+
+    Examples:
+      | 이유           |
+      | brand_trace    |
+      | extra_text     |
+      | title_mismatch |
+      | props          |
+
+  # 설계 기법: 예외 흐름 (검사 불가)
+  # 기준: 검사 호출이 실패하면 unchecked이고 작업은 실패시키지 않는다(ai ADR 결정 2 check). 설명 초안(TC-AIREG-014, 검사 불가 → FAILED)과 다르게 정했다
+  @TC-AIREG-024 @P1 @FR-020 @AIR-004 @AI
+  Scenario: 이미지 검사 호출이 실패하면 작업을 실패시키지 않고 검사 안 됨으로 끝낸다
+    Given 이미지 검사 LLM 호출이 실패하고
+    When 대표 이미지 생성을 요청하면
+    Then 대표 이미지 생성 작업 상태는 COMPLETED다
+    And 결과의 이미지 검사는 unchecked다
+    And 작업 결과에 이미지가 있다
+
+  # 기준: check.result = warn이면 경고 칸에 이유를 보이고, 경고 칸은 있을 때만 보인다(ai ADR 결정 6)
+  # 메모: 이유(brand_trace 등)를 화면에 어떤 문구로 보일지, unchecked일 때 경고 칸을 보일지 ADR에 없다. frontend(ROC-306) 구현 때 확인 필요
+  @TC-AIREG-024 @P1 @FR-020 @AIR-004 @FE
+  Scenario Outline: 생성 이미지의 검사 결과에 따라 결과 카드의 경고 칸이 보이거나 보이지 않는다
+    Given 생성 이미지 N1의 검사 결과가 <검사 결과>이고
+    When 기업 K가 N1의 결과 카드를 보면
+    Then 결과 카드에 경고 칸이 <경고 칸>
+
+    Examples:
+      | 검사 결과              | 경고 칸                                   |
+      | warn, 이유 brand_trace | 보이고 브랜드 흔적이 있다는 이유가 보인다 |
+      | pass                   | 보이지 않는다                             |
+
+  # 설계 기법: 상태 변화 (warn 결과 → 적용 확인 → 적용)
+  # 기준: warn이면 적용할 때 한 번 더 확인을 받는다(ai ADR 결정 6). 기업이 보고 적용할지 정하고 운영자 심사가 마지막으로 거른다(ADR-072 결정 5)
+  @TC-AIREG-024 @P1 @FR-020 @AIR-004 @FE
+  Scenario: 경고가 붙은 생성 이미지는 적용을 누르면 한 번 더 확인을 묻는다
+    Given 기업 K가 올린 사진 I1이 대표 이미지 미리보기에 보이고
+    And 검사 결과가 warn인 생성 이미지 N1의 결과 카드가 보이고
+    When 기업 K가 "적용"을 누르면
+    Then 적용할지 한 번 더 묻는 확인이 보이고
+    And 대표 이미지 미리보기에는 아직 I1이 보인다
+
+  @TC-AIREG-024 @P1 @FR-020 @AIR-004 @FE
+  Scenario: 경고가 붙은 생성 이미지도 확인하면 대표 이미지로 적용된다
+    Given 검사 결과가 warn인 생성 이미지 N1에 대해 적용할지 묻는 확인이 보이고
+    When 기업 K가 확인을 누르면
+    Then 대표 이미지 미리보기에 N1이 보인다
+
+  # 설계 기법: 예외 흐름 (생성 호출 실패)
+  # 기준: 생성 호출 실패는 작업 FAILED + IMAGE_GENERATION_FAILED(ai ADR 결정 2 오류)
+  @TC-AIREG-025 @P2 @FR-020 @AI
+  Scenario: 이미지 생성 모델 호출이 실패하면 작업을 실패로 끝내고 결과에 이미지가 없다
+    Given 이미지 생성 모델 호출이 실패하고
+    When 대표 이미지 생성을 요청하면
+    Then 대표 이미지 생성 작업 상태는 FAILED다
+    And 작업 오류 코드는 IMAGE_GENERATION_FAILED다
+    And 작업 결과에 이미지가 없다
+
+  # 설계 기법: 예외 흐름 (저장소 업로드 실패)
+  # 기준: 저장에 실패하면 작업을 FAILED(UPLOAD_FAILED)로 보이고 실패한 시도이므로 횟수에 넣지 않는다(ai ADR 결정 1-3)
+  @TC-AIREG-025 @P2 @FR-020 @BE
+  Scenario: 생성 이미지를 저장소에 올리지 못하면 작업을 UPLOAD_FAILED로 실패시킨다
+    Given 기업 K가 생성 그룹 G1으로 요청한 대표 이미지 생성 작업 J1을 AI 서버가 끝냈고
+    And 저장소 업로드가 실패하고
+    When 기업 K가 J1을 조회하면
+    Then 작업 상태는 FAILED다
+    And 작업 오류 코드는 UPLOAD_FAILED다
+    And G1의 생성 기록 상태는 failed다
+
+  # 설계 기법: 동등 분할 (실패 원인) + 상태 변화 (requested → failed, 횟수 돌려줌)
+  # 기준: 그룹 횟수는 failed가 아닌 시도만 세고, 입력 비교는 마지막 완료 시도와만 한다(실패한 시도와 같은 입력으로 다시 시도 가능)(ai ADR 결정 3)
+  # 메모: AI 작업이 FAILED(IMAGE_GENERATION_FAILED·RESULT_EXPIRED)로 끝났을 때 backend가 생성 기록을 failed로 바꾼다는 문장은 ADR에 따로 없다.
+  #   "생성 실패는 기업 잘못이 아니므로 횟수를 돌려준다"에서 읽었다. 확인 필요
+  # 메모: 실패 뒤 다시 요청한 응답의 시도 번호(attemptNo)가 실패한 시도를 세는지 ADR에 없어 남은 재시도만 본다
+  @TC-AIREG-025 @P2 @FR-020 @BE
+  Scenario Outline: 생성이 실패한 시도는 횟수에 넣지 않아 같은 입력으로 다시 요청할 수 있다
+    Given 기업 K가 생성 그룹 G1에서 처음 요청한 대표 이미지 생성이 <실패 원인>으로 실패했고
+    When 기업 K가 G1으로 같은 입력의 대표 이미지 생성을 요청하면
+    Then 응답 상태 코드는 202이다
+    And 응답의 남은 재시도는 2회다
+
+    Examples:
+      | 실패 원인                            |
+      | AI 작업 오류 IMAGE_GENERATION_FAILED |
+      | AI 작업 오류 RESULT_EXPIRED          |
+      | 저장소 업로드 실패 UPLOAD_FAILED     |
+
+  # 설계 기법: 경계값 (이미지 생성 시간 상한 180초, LLM 상한 60초와 따로)
+  # 기준: 이미지 생성 호출이 IMAGE_TIMEOUT_SECONDS(기본 180초)를 넘으면 FAILED(IMAGE_GENERATION_FAILED). LLM 호출 상한(LLM_TIMEOUT_SECONDS 60초)과 따로 둔다(ai ADR 결정 2)
+  # 메모: "넘으면"이라 정확히 180초인 경우는 뺐다. 61초는 LLM 상한 60초가 이미지 생성에 걸리지 않는지 본다
+  @TC-AIREG-026 @P2 @FR-020 @AI
+  Scenario Outline: 이미지 생성이 시간 상한 안에 끝나면 작업을 끝낸다
+    Given 이미지 생성 시간 상한이 180초이고
+    And 이미지 생성 모델이 <걸린 시간>초 뒤에 이미지를 돌려주고
+    When 대표 이미지 생성을 요청하면
+    Then 대표 이미지 생성 작업 상태는 COMPLETED다
+
+    Examples:
+      | 걸린 시간 |
+      | 61        |
+      | 179       |
+
+  @TC-AIREG-026 @P2 @FR-020 @AI
+  Scenario: 이미지 생성이 시간 상한을 넘으면 작업을 실패로 끝낸다
+    Given 이미지 생성 시간 상한이 180초이고
+    And 이미지 생성 모델이 181초가 지나도 이미지를 돌려주지 않고
+    When 대표 이미지 생성을 요청하면
+    Then 대표 이미지 생성 작업 상태는 FAILED다
+    And 작업 오류 코드는 IMAGE_GENERATION_FAILED다
+    And 작업 결과에 이미지가 없다
+
+  # 설계 기법: 경계값 (결과 보관 15분 = 900초) + 상태 변화 (COMPLETED → FAILED)
+  # 기준: 끝난 뒤 IMAGE_RESULT_TTL_SECONDS(기본 900초)가 지나면 result의 이미지를 지우고 작업을 FAILED(RESULT_EXPIRED)로 바꾼다(ai ADR 결정 2)
+  # 메모: 정확히 900초일 때 어느 쪽인지 ADR에 없어 899초·901초만 썼다
+  @TC-AIREG-027 @P2 @FR-020 @AI
+  Scenario: 보관 시간 안에 조회한 끝난 작업은 이미지를 그대로 돌려준다
+    Given 대표 이미지 생성 작업 J1이 COMPLETED로 끝난 지 899초가 지났고
+    When J1을 조회하면
+    Then 대표 이미지 생성 작업 상태는 COMPLETED다
+    And 작업 결과에 이미지가 있다
+
+  @TC-AIREG-027 @P2 @FR-020 @AI
+  Scenario: 보관 시간이 지난 끝난 작업은 이미지를 지우고 RESULT_EXPIRED로 실패시킨다
+    Given 대표 이미지 생성 작업 J1이 COMPLETED로 끝난 지 901초가 지났고
+    When J1을 조회하면
+    Then 대표 이미지 생성 작업 상태는 FAILED다
+    And 작업 오류 코드는 RESULT_EXPIRED다
+    And 작업 결과에 이미지가 없다
+
+  # 설계 기법: 경계값 (requested 10분, 9분 59초는 TC-AIREG-033) + 상태 변화 (requested → failed)
+  # 기준: requested로 10분이 지난 기록은 실패로 본다. 횟수에 넣지 않고, 진행 중 검사에서 빼고, 처리할 때 failed로 바꾼다(ai ADR 결정 3 끝나지 않은 시도)
+  # 메모: 정확히 10분일 때 어느 쪽인지 ADR에 없어 10분 1초를 썼다
+  @TC-AIREG-028 @P2 @FR-020 @BE
+  Scenario: 요청 상태로 10분이 지난 시도는 진행 중으로 보지 않고 횟수에도 넣지 않는다
+    Given 기업 K가 생성 그룹 G1에서 처음 요청한 대표 이미지 생성 기록 A1이 requested로 10분 1초 지났고
+    When 기업 K가 G1으로 같은 입력의 대표 이미지 생성을 요청하면
+    Then 응답 상태 코드는 202이다
+    And 응답의 남은 재시도는 2회다
+    And 생성 기록 A1의 상태는 failed다
+
+  # 설계 기법: 상태 변화 (requested 10분 지남 → 늦게 완료 확인 → completed)
+  # 기준: 10분이 지난 뒤 조회로 COMPLETED가 확인되면 정상대로 저장하고 completed로 바꾼다(ai ADR 결정 3 끝나지 않은 시도)
+  @TC-AIREG-028 @P2 @FR-020 @BE
+  Scenario: 10분이 지난 뒤에 완료가 확인된 시도는 정상대로 저장한다
+    Given 기업 K가 생성 그룹 G1에서 요청한 대표 이미지 생성 기록 A1이 requested로 10분 1초 지났고
+    And A1의 AI 작업 J1은 COMPLETED로 끝나 있고
+    When 기업 K가 J1을 조회하면
+    Then 작업 상태는 COMPLETED다
+    And 결과 이미지는 imageType generated, 기업 K 소유로 저장돼 있다
+    And 생성 기록 A1의 상태는 completed다
+
+  # 설계 기법: 경계값 (상한 바로 아래 / 상한 / 상한 초과)
+  # 기준: 예산 초과는 접수 때 503 AI_BUDGET_EXCEEDED(ai ADR 결정 2 오류). 누적이 상한과 같아도 거절한다(ai budget.is_exceeded, TC-AI-018)
+  # 메모: backend가 AI의 503을 바꾸지 않고 전달하는지는 backend ROC-185 테스트가 확인해 @BE를 두지 않았다(TC-AI-018 메모).
+  #   다만 AI 접수에 실패한 요청을 그룹 횟수·하루 상한에 넣는지는 ADR에 없다. 확인 필요
+  # 메모: 화면에서 예산 초과를 어떻게 안내할지 ADR에 없다(요구사항정의서 8장은 AI 인사이트 화면만 정함)
+  @TC-AIREG-029 @P2 @FR-020 @NFR-009 @AI
+  Scenario Outline: 이번 달 누적 AI 비용이 월 예산 상한 이상이면 대표 이미지를 만들지 않는다
+    Given 월 AI 예산 상한이 20달러이고
+    And 이번 달 누적 AI 비용이 <누적 비용>달러이고
+    When 대표 이미지 생성을 요청하면
+    Then 응답 상태 코드는 503이다
+    And 오류 코드는 AI_BUDGET_EXCEEDED다
+    And 이미지 생성 모델 호출은 0번이다
+
+    Examples:
+      | 누적 비용 |
+      | 20        |
+      | 20.01     |
+
+  @TC-AIREG-029 @P2 @FR-020 @NFR-009 @AI
+  Scenario: 이번 달 누적 AI 비용이 월 예산 상한보다 적으면 대표 이미지 생성 요청을 받는다
+    Given 월 AI 예산 상한이 20달러이고
+    And 이번 달 누적 AI 비용이 19.99달러이고
+    When 대표 이미지 생성을 요청하면
+    Then 응답 상태 코드는 202이다
+
+  # 기준: 생성·검사 비용을 작업 사용량과 월 누적에 더한다. 가격표에 없는 이미지 모델은 설정 단가 IMAGE_COST_USD(기본 0.05달러)로 센다(ai ADR 결정 2 예산)
+  @TC-AIREG-029 @P2 @FR-020 @NFR-009 @AI
+  Scenario: 대표 이미지 생성 1번의 비용은 이미지 단가와 검사 LLM 비용으로 기록한다
+    Given 이미지 생성 단가가 0.05달러로 설정돼 있고
+    When 대표 이미지 생성을 요청하면
+    Then 그 작업의 비용 기록에 이미지 생성 비용 0.05달러와 이미지 검사 LLM 호출의 비용이 있다
+    And 이번 달 누적 AI 비용은 두 비용의 합만큼 늘어난다
+
+  # 설계 기법: 경계값 (생성 그룹당 최대 3회 = 처음 1회 + 재시도 2회)
+  # 기준: 그룹당 최대 3회, failed가 아닌 시도만 센다(ai ADR 결정 3)
+  @TC-AIREG-030 @P2 @FR-020 @BE
+  Scenario Outline: 생성 그룹마다 처음 1회와 재시도 2회까지 대표 이미지를 만든다
+    Given 기업 K의 생성 그룹 G1에 완료된 생성 시도가 <완료 시도>번 있고
+    When 기업 K가 G1으로 입력을 바꿔 대표 이미지 생성을 요청하면
+    Then 응답 상태 코드는 202이다
+    And 응답의 시도 번호는 <시도 번호>이고 남은 재시도는 <남은 재시도>회다
+
+    Examples:
+      | 완료 시도 | 시도 번호 | 남은 재시도 |
+      | 1         | 2         | 1           |
+      | 2         | 3         | 0           |
+
+  # 기준: 그룹 3회 소진은 409 IMAGE_GENERATION_LIMIT, details { maxAttempts: 3 }(ai ADR 결정 3 검사 순서 2)
+  @TC-AIREG-030 @P2 @FR-020 @BE
+  Scenario: 생성 그룹의 3회를 모두 쓰면 입력을 바꿔도 대표 이미지를 만들지 않는다
+    Given 기업 K의 생성 그룹 G1에 완료된 생성 시도가 3번 있고
+    When 기업 K가 G1으로 입력을 바꿔 대표 이미지 생성을 요청하면
+    Then 응답 상태 코드는 409이다
+    And 오류 코드는 IMAGE_GENERATION_LIMIT이다
+    And 오류 상세의 최대 시도 수는 3이다
+
+  # 설계 기법: 결정 표 (검사 순서: 그룹 소진이 입력 그대로보다 먼저, 앞에서 걸린 하나만 응답)
+  @TC-AIREG-030 @P2 @FR-020 @BE
+  Scenario: 3회를 모두 쓴 그룹에 마지막 완료 시도와 같은 입력으로 요청하면 횟수 소진으로 알린다
+    Given 기업 K의 생성 그룹 G1에 완료된 생성 시도가 3번 있고
+    When 기업 K가 G1으로 마지막 완료 시도와 같은 입력의 대표 이미지 생성을 요청하면
+    Then 응답 상태 코드는 409이다
+    And 오류 코드는 IMAGE_GENERATION_LIMIT이다
+
+  # 설계 기법: 동등 분할 (같은 그룹 / 새 그룹)
+  # 기준: 횟수는 생성 그룹마다 센다. 새 그룹으로 우회하는 것은 기업 하루 상한(TC-AIREG-032)이 막는다(ai ADR 결정 3)
+  @TC-AIREG-030 @P2 @FR-020 @BE
+  Scenario: 3회를 모두 쓴 그룹과 다른 새 생성 그룹은 처음부터 센다
+    Given 기업 K의 생성 그룹 G1에 완료된 생성 시도가 3번 있고
+    When 기업 K가 새 생성 그룹 G2로 대표 이미지 생성을 요청하면
+    Then 응답 상태 코드는 202이다
+    And 응답의 시도 번호는 1이고 남은 재시도는 2회다
+
+  # 기준: 결과 카드에 "다시 만들기(남은 횟수)"를 보인다(ai ADR 결정 6)
+  # 메모: 남은 재시도가 0회일 때 "다시 만들기"를 막을지, 어떤 안내를 보일지 ADR에 없다. 확인 필요
+  @TC-AIREG-030 @P2 @FR-020 @FE
+  Scenario Outline: 결과 카드에 남은 재시도 횟수가 보인다
+    Given 생성 이미지 N1의 결과에서 남은 재시도가 <남은 재시도>회이고
+    When 기업 K가 N1의 결과 카드를 보면
+    Then 결과 카드에 "다시 만들기" 버튼과 남은 횟수 <남은 재시도>회가 보인다
+
+    Examples:
+      | 남은 재시도 |
+      | 2           |
+      | 1           |
+
+  # 설계 기법: 동등 분할 (정규화하면 같은 입력)
+  # 기준: 입력 지문 = name·keyFeatures(앞뒤 공백 제거, 안쪽 연속 공백은 하나로)·categoryId·keywords(공백 제거·빈 값 제거 후 정렬)를 정규화한 JSON의 SHA-256.
+  #   그룹의 마지막 완료 시도와 같으면 409 IMAGE_INPUT_UNCHANGED(ai ADR 결정 3 검사 순서 3)
+  # 메모: 키워드의 "공백 제거"가 앞뒤 공백만인지 안쪽 공백까지인지 ADR 문장으로 알 수 없어 키워드는 순서·빈 값만 바꿨다. 확인 필요
+  @TC-AIREG-031 @P2 @FR-020 @BE
+  Scenario Outline: 마지막 완료 시도와 정규화한 입력이 같으면 다시 만들지 않는다
+    Given 기업 K의 생성 그룹 G1의 마지막 완료 시도 입력이 상품명 "트러플 짜장라면", 카테고리 C, 특징 "검은 트러플 소스", 키워드 "트러플"·"짜장"이고
+    When 기업 K가 G1으로 <이번 입력>으로 대표 이미지 생성을 요청하면
+    Then 응답 상태 코드는 409이다
+    And 오류 코드는 IMAGE_INPUT_UNCHANGED다
+
+    Examples:
+      | 이번 입력                                  |
+      | 같은 입력                                  |
+      | 상품명 " 트러플 짜장라면 "(앞뒤 공백)      |
+      | 특징 "검은  트러플   소스"(안쪽 연속 공백) |
+      | 키워드 "짜장"·"트러플"(순서만 바꿈)        |
+      | 키워드 "트러플"·""·"짜장"(빈 값 더함)      |
+
+  # 설계 기법: 동등 분할 (지문에 들어가는 칸 하나씩 바꿈)
+  @TC-AIREG-031 @P2 @FR-020 @BE
+  Scenario Outline: 상품명·카테고리·특징·키워드 중 하나라도 바뀌면 다시 만들 수 있다
+    Given 기업 K의 생성 그룹 G1의 마지막 완료 시도 입력이 상품명 "트러플 짜장라면", 카테고리 C, 특징 "검은 트러플 소스", 키워드 "트러플"·"짜장"이고
+    When 기업 K가 G1으로 <이번 입력>으로 대표 이미지 생성을 요청하면
+    Then 응답 상태 코드는 202이다
+
+    Examples:
+      | 이번 입력                               |
+      | 상품명만 "트러플 짜장면"으로 바꾼 입력  |
+      | 카테고리만 D로 바꾼 입력                |
+      | 특징만 "매콤한 트러플 소스"로 바꾼 입력 |
+      | 키워드 "라면"을 더한 입력               |
+
+  # 설계 기법: 상태 변화 (완료 A → 실패 B → 다시 A)
+  # 기준: 마지막 "완료된" 시도와 비교하고 실패한 시도와는 비교하지 않는다(ai ADR 결정 3)
+  @TC-AIREG-031 @P2 @FR-020 @BE
+  Scenario: 마지막 완료 시도 뒤에 다른 입력의 시도가 실패했어도 마지막 완료 시도와 비교한다
+    Given 기업 K의 생성 그룹 G1에서 입력 A로 한 시도가 완료됐고
+    And 그 뒤 G1에서 입력 B로 한 시도가 실패했고
+    When 기업 K가 G1으로 입력 A의 대표 이미지 생성을 요청하면
+    Then 응답 상태 코드는 409이다
+    And 오류 코드는 IMAGE_INPUT_UNCHANGED다
+
+  # 기준: 마지막으로 생성한 때의 입력(상품명·카테고리·특징·키워드)과 지금 입력이 같으면 "다시 만들기"를 막고 "입력을 바꾸면 다시 만들 수 있습니다"라고 안내한다(ai ADR 결정 6)
+  @TC-AIREG-031 @P2 @FR-020 @FE
+  Scenario: 마지막 생성 때와 입력이 같으면 다시 만들기를 누를 수 없고 안내가 보인다
+    Given 생성 이미지 N1의 결과 카드가 보이고 남은 재시도가 1회 이상이고
+    And 상품명·카테고리·특징·키워드가 N1을 만들 때와 같고
+    When 기업 K가 N1의 결과 카드를 보면
+    Then "다시 만들기" 버튼은 누를 수 없고
+    And "입력을 바꾸면 다시 만들 수 있습니다" 안내가 보인다
+
+  @TC-AIREG-031 @P2 @FR-020 @FE
+  Scenario: 마지막 생성 뒤 특징을 고치면 다시 만들기를 누를 수 있다
+    Given 생성 이미지 N1의 결과 카드가 보이고 남은 재시도가 1회 이상이고
+    And 상품명·카테고리·특징·키워드가 N1을 만들 때와 같고
+    When 기업 K가 특징을 "매콤한 트러플 소스"로 고치면
+    Then "다시 만들기" 버튼을 누를 수 있다
+
+  # 설계 기법: 경계값 (기업 하루 20회) + 동등 분할 (한국 시간 오늘 / 어제)
+  # 기준: 기업 하루 상한 20회(설정 rocket.image-generation.daily-limit-per-company, 한국 시간 기준 하루),
+  #   넘으면 429 IMAGE_GENERATION_DAILY_LIMIT, details { limit: 20 }(ai ADR 결정 3 검사 순서 4)
+  # 메모: 20회는 비용 기준 잠정값이다(ADR 확인 필요). 바뀌면 값을 고친다
+  # 메모: 하루 상한에 실패한 시도도 넣는지 ADR에 없다(그룹 횟수는 failed를 뺀다). 여기서는 완료된 시도만 썼다. 확인 필요
+  @TC-AIREG-032 @P2 @FR-020 @BE
+  Scenario: 오늘 완료한 생성 시도가 19번이면 새 생성 그룹으로 대표 이미지를 만들 수 있다
+    Given 기업 K가 한국 시간 오늘 여러 생성 그룹에서 완료한 생성 시도가 19번이고
+    When 기업 K가 새 생성 그룹 G9로 대표 이미지 생성을 요청하면
+    Then 응답 상태 코드는 202이다
+
+  @TC-AIREG-032 @P2 @FR-020 @BE
+  Scenario: 오늘 완료한 생성 시도가 20번이면 새 생성 그룹이어도 대표 이미지를 만들지 않는다
+    Given 기업 K가 한국 시간 오늘 여러 생성 그룹에서 완료한 생성 시도가 20번이고
+    When 기업 K가 새 생성 그룹 G9로 대표 이미지 생성을 요청하면
+    Then 응답 상태 코드는 429이다
+    And 오류 코드는 IMAGE_GENERATION_DAILY_LIMIT이다
+    And 오류 상세의 하루 상한은 20이다
+
+  # 기준: 두 시각은 UTC로는 같은 날(2026-11-11)이다. UTC로 하루를 세면 429가 나와 이 시나리오가 실패한다
+  @TC-AIREG-032 @P2 @FR-020 @BE
+  Scenario: 한국 시간 어제 완료한 생성 시도는 오늘 하루 상한에 넣지 않는다
+    Given 기업 K가 2026-11-11 23:59(한국 시간)까지 완료한 생성 시도가 20번이고
+    And 지금이 2026-11-12 00:01(한국 시간)이고
+    When 기업 K가 새 생성 그룹 G9로 대표 이미지 생성을 요청하면
+    Then 응답 상태 코드는 202이다
+
+  # 설계 기법: 경계값 (진행 중 = requested 10분 안, 10분 1초는 TC-AIREG-028) + 동등 분할 (같은 그룹 / 다른 그룹)
+  # 기준: 같은 그룹에 진행 중(10분 안의 requested) 시도가 있으면 409 IMAGE_GENERATION_IN_PROGRESS. 두 번 눌러 횟수를 두 번 쓰는 것을 막는다(ai ADR 결정 3 검사 순서 5)
+  @TC-AIREG-033 @P2 @FR-020 @BE
+  Scenario Outline: 같은 생성 그룹에 생성 중인 시도가 있으면 새 요청을 받지 않는다
+    Given 기업 K가 생성 그룹 G1에서 요청한 대표 이미지 생성 기록이 requested로 <지난 시간> 지났고
+    When 기업 K가 G1으로 같은 입력의 대표 이미지 생성을 요청하면
+    Then 응답 상태 코드는 409이다
+    And 오류 코드는 IMAGE_GENERATION_IN_PROGRESS다
+    And AI 서버에 새 대표 이미지 생성 요청을 보내지 않는다
+
+    Examples:
+      | 지난 시간 |
+      | 1초       |
+      | 9분 59초  |
+
+  @TC-AIREG-033 @P2 @FR-020 @BE
+  Scenario: 다른 생성 그룹에서 생성 중인 시도는 새 그룹 요청을 막지 않는다
+    Given 기업 K가 생성 그룹 G1에서 요청한 대표 이미지 생성 기록이 requested로 1초 지났고
+    When 기업 K가 새 생성 그룹 G2로 대표 이미지 생성을 요청하면
+    Then 응답 상태 코드는 202이다
+
+  # 설계 기법: 결정 표 (이미지 종류 × 만든 지 24시간 × 가리키는 곳)
+  # 기준: 1시간마다 도는 정리 작업이 imageType generated, 만든 지 24시간 지남, 어떤 productRevision·product의 mainProductImageId도 가리키지 않음을
+  #   모두 만족하는 이미지를 저장소와 행에서 지운다. 한 번이라도 수정본에 쓰인 이미지와 업로드 이미지는 지우지 않는다(ai ADR 결정 5)
+  # 메모: 정확히 24시간인 경우는 ADR에 없어 23시간 59분·24시간 1분만 썼다
+  @TC-AIREG-034 @P2 @FR-020 @BE
+  Scenario Outline: 정리 작업은 24시간 넘게 아무 곳에도 쓰이지 않은 생성 이미지만 지운다
+    Given 기업 K의 <종류> 이미지 X1이 만든 지 <지난 시간> 지났고
+    And X1을 가리키는 곳은 <가리키는 곳>
+    When 이미지 정리 작업이 돌면
+    Then X1은 <결과>
+
+    Examples:
+      | 종류   | 지난 시간   | 가리키는 곳                    | 결과                            |
+      | 생성   | 24시간 1분  | 없다                           | 저장소와 이미지 행에서 지워진다 |
+      | 생성   | 23시간 59분 | 없다                           | 남아 있다                       |
+      | 생성   | 24시간 1분  | 최신이 아닌 이전 수정본 하나다 | 남아 있다                       |
+      | 생성   | 24시간 1분  | 진열 중인 상품이다             | 남아 있다                       |
+      | 업로드 | 24시간 1분  | 없다                           | 남아 있다                       |
+
+  # 설계 기법: 예외 흐름 (저장소 삭제 실패 → 다음 실행 때 다시 시도)
+  # 기준: 저장소 삭제가 실패하면 행을 남기고 다음 실행 때 다시 시도한다(ERROR 로그)(ai ADR 결정 5)
+  @TC-AIREG-034 @P2 @FR-020 @BE
+  Scenario: 저장소에서 지우지 못한 생성 이미지는 행을 남긴다
+    Given 기업 K의 생성 이미지 N1이 만든 지 24시간 1분 지났고 가리키는 곳이 없고
+    And 저장소 삭제가 실패하고
+    When 이미지 정리 작업이 돌면
+    Then N1의 이미지 행은 남아 있고
+    And ERROR 로그가 남는다
+
+  @TC-AIREG-034 @P2 @FR-020 @BE
+  Scenario: 지난 정리 때 지우지 못한 생성 이미지는 다음 정리 때 지운다
+    Given 기업 K의 생성 이미지 N1이 지난 정리 때 저장소 삭제에 실패해 행이 남아 있고
+    When 이미지 정리 작업이 다시 돌면
+    Then N1은 저장소와 이미지 행에서 지워진다
+
+  # 설계 기법: 상태 변화 (첫 결과 → 다시 만들기 → 첫 결과로 돌아감)
+  # 기준: 새로 생성할 때 이전 생성 이미지를 바로 지우지 않는다. 기업이 앞 결과로 돌아갈 수 있게 24시간 둔다(ai ADR 결정 5)
+  @TC-AIREG-034 @P2 @FR-020 @BE
+  Scenario: 다시 만든 뒤에도 앞 생성 이미지를 대표 이미지로 저장할 수 있다
+    Given 기업 K의 등록 건 D1이 있고
+    And 기업 K가 생성 그룹 G1의 첫 시도로 생성 이미지 N1을, 두 번째 시도로 N2를 받았고
+    When 기업 K가 대표 이미지를 N1로 해 D1의 상품 정보를 저장하면
+    Then 상품 정보는 저장되고
+    And D1 최신 수정본의 대표 이미지는 N1이다
+
+  # 설계 기법: 정상 흐름 (지금 업로드 흐름 그대로)
+  # 기준: 기업이 올린 사진(imageType upload)은 AI가 처리·검사하지 않고 업로드 → 수정본 저장 → 진열 요청 → 운영자 심사로 간다(ADR-072 결정 1, ai ADR 결정 1-5)
+  # 메모: 운영자 심사 상세에 이미지 출처(업로드·생성)를 보일지는 ADR "확인 필요"에 남아 있다. 정해지면 운영자 화면 시나리오를 더한다
+  @TC-AIREG-035 @P1 @FR-020 @BR-017 @BE
+  Scenario: 올린 사진을 대표 이미지로 진열을 요청하면 AI 서버를 거치지 않고 승인 대기가 된다
+    Given 기업 K의 등록 건 D1 최신 수정본의 대표 이미지가 기업 K가 올린 이미지 I1이고
+    And D1 최신 수정본의 최신 내용 검사가 pass이고
+    When 기업 K가 D1의 진열을 요청하면
+    Then 진열 요청은 접수됨이다
+    And D1의 상태는 pending이다
+    And 진열 요청 동안 AI 서버에 보낸 요청은 없다
+
+  # 설계 기법: 동등 분할 (스타일별 샘플)
+  # 기준: LLM_MODE=mock(QA 환경 전용)에서는 이미지 모델과 검사 LLM을 부르지 않고 스타일별 고정 샘플 WebP(package·combo)와
+  #   check { result: pass, reasons: [] }를 돌려준다. 샘플 파일은 ai 저장소에 둔다(ai ADR 결정 2 mock)
+  # 메모: 샘플 파일 경로는 ai(ROC-302) 구현 뒤 기준에 단다. qa Test env(LLM_MODE=mock)에서 생성 → 적용을 @API·@E2E로 확인할 때 이 샘플을 쓴다
+  @TC-AIREG-036 @P2 @FR-020 @AI
+  Scenario Outline: mock 모드에서는 스타일별 고정 샘플 이미지를 돌려준다
+    Given AI 서버가 LLM_MODE=mock으로 떠 있고
+    And 대표 이미지 생성 요청의 중분류 코드가 <중분류 코드>이고
+    When 대표 이미지 생성을 요청하면
+    Then 작업이 끝나면 결과 스타일은 <스타일>이고
+    And 결과 이미지는 <스타일> 샘플 파일과 같다
+    And 결과의 이미지 검사는 pass이고 이유는 없다
+    And 이미지 생성 모델과 이미지 검사 LLM 호출은 0번이다
+
+    Examples:
+      | 중분류 코드 | 스타일  |
+      | 50013960    | package |
+      | 50014240    | combo   |
