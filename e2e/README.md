@@ -35,7 +35,7 @@ npx playwright show-report                               # HTML 리포트
 | `playwright.config.ts` | `@E2E`만 선택, 연결 코드 없는 시나리오는 실행 시 실패(단 skip 대상 제외), 실패 시 trace·스크린샷 |
 | `fixtures.ts` | frontend 복사본 기준 skip 규칙 |
 | `support.ts` | 가입용 토큰 서명, 역할별 계정 만들기·로그인(API) — `api-tests/support.py`를 옮긴 것 |
-| `steps/steps.ts` | TC-AUTH-006, TC-SHOP-013·014·016, TC-DASH-016, TC-AI-016 연결 코드 |
+| `steps/steps.ts` | `@E2E` 시나리오 연결 코드(아래 "구현된 시나리오") |
 
 ### skip 규칙
 
@@ -51,6 +51,18 @@ UI로 로그인하지 않습니다. 소비자는 `api-tests`처럼 가입용 토
 
 ### 구현된 시나리오
 
-TC-AUTH-006(역할별 화면 접근 7행), TC-SHOP-016(가상 구매 → 주문 완료 화면 "실제 지출 0원"). 그 밖의 `@E2E`(TC-REG-006·007, TC-SHOP-012, TC-DASH-004)는 연결 코드와 frontend 구현이 생기면 추가합니다.
+- 권한·가입: TC-AUTH-001(소셜 가입 → 환영 화면), TC-AUTH-006(역할별 화면 접근 7행)
+- 장보기: TC-SHOP-002·005·006·008·013·014·016
+- 상품 등록: TC-REG-005·008·009·010·015·019·020
+- AI 상품 등록: TC-AIREG-019(입력 수정·상품 페이지 작성으로, 2개)
+- 대시보드: TC-DASH-001·004·016
+- AI 인사이트: TC-AI-015·016
+
+그 밖의 `@E2E`는 frontend 복사본에 `@todo`가 남아 건너뜁니다(TC-REG-007·013, TC-DASH-001·014 일부). frontend가 `@todo`를 빼면 연결 코드가 없어 실패하므로 그때 추가합니다.
+
+화면으로 할 수 없는 준비만 다르게 합니다.
+- TC-AUTH-001: 소셜 제공자 인가는 자동화할 수 없어 콜백의 코드 교환(`POST /consumers/oauth/kakao`)만 "처음 온 소비자" 응답으로 바꾼다. 가입 완료는 실제 backend가 한다
+- TC-DASH-001: 진열일은 승인 시각이라 정할 수 없어 수집 기준 줄은 실제 진열일(오늘)로 확인한다
+- 진열·반려 상태(TC-REG-008·009·010)는 API로 만들고, 그 뒤 화면을 확인한다
 
 CI는 `.github/workflows/test-env.yml`(수동 실행)이 `api-tests` 뒤에 실행하고, 실패하면 Playwright 리포트·스크린샷·trace를 artifact `playwright-report`로 올립니다.
