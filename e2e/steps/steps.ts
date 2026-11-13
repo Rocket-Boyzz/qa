@@ -404,7 +404,12 @@ async function fillProductForm(page: Page, values: { name?: string; description?
 }
 async function uploadMainImage(page: Page) {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  const uploaded = page.waitForResponse((response) => response.url().includes('/api/v1/product-images') && response.request().method() === 'POST');
   await page.locator('input[type="file"]').first().setInputFiles({ name: 'qa.png', mimeType: 'image/png', buffer: png });
+  // 업로드가 끝나기 전에 최종 미리보기를 누르면 화면은 저장하지 않고 이미지 칸으로 포커스만 옮긴다(frontend ProductCreatePage handleSubmit).
+  // dev는 저장소(S3) 업로드라 몇십 ms 걸려 다음 단계와 겹쳤다(2026-11-12 Test dev run 43180356075 TC-REG-005·020).
+  expect((await uploaded).ok()).toBe(true);
+  await expect(page.getByText('올리는 중이에요')).toHaveCount(0);
 }
 
 Given('상품 페이지 작성 화면에서 대표 이미지를 비워 두었고', async ({ page }) => {
