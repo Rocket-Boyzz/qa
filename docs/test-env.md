@@ -160,7 +160,7 @@ backend는 `AI_BASE_URL=http://ai:8000`으로 ai 컨테이너를 부릅니다(`d
 | 서비스 | 러너에서 develop 소스로 빌드 | 이미 배포된 것(빌드 없음) |
 | LLM·네이버 | LLM mock, 네이버 키 없음 | 실제 LLM(dev 월 예산 안에서), 실제 네이버 API |
 | 시드 데이터 | `up`이 `seed.sql`을 넣음 | 없음. 상품 A·B는 실제 등록 상품에서 고르고, 운영자는 QA 관리자 계정(아래) |
-| 데이터 | `down`으로 모두 지움 | 남는다. 테스트가 만든 기업·상품 이름에 `[QA]`를 붙이고, 진열한 상품은 끝에 내린다(`api-tests/conftest.py` `hide_listed`, `e2e/fixtures.ts` `hideListed`) |
+| 데이터 | `down`으로 모두 지움 | 진열한 상품은 끝에 내리고(`api-tests/conftest.py` `hide_listed`, `e2e/fixtures.ts` `hideListed`), 마지막 단계에서 테스트가 만든 [QA] 기업·QA 소비자와 딸린 데이터를 DB·S3에서 지운다(아래 "테스트 데이터 지우기") |
 | 건너뛰는 단계 | 없음 | `TEST_TARGET=dev`: DB 직접 조회(RDS 비공개), AI 서버 접근 로그·헬스(AI 서버 비공개), 네이버 키 없음을 전제로 한 TC-AIREG-009. 실행 요약 "건너뛴 이유"에 남는다 |
 | 대기 시간 | AI 작업 60초, E2E 시나리오 30초 | AI 작업 300초, E2E 시나리오 180초(Environment 변수로 변경) |
 
@@ -177,6 +177,8 @@ dev 테스트는 하나씩만 돈다(`concurrency: test-dev`). 같은 dev 서버
 | Variable(선택) | `AI_JOB_TIMEOUT_SECONDS`, `E2E_TIMEOUT_MS` | 비우면 300, 180000 |
 | Secret | `JWT_SECRET` | dev backend의 JWT 서명 키(infra Environment dev `JWT_SECRET`과 같은 값). GitHub Secret은 다시 읽을 수 없어 infra 담당이 backend 서버 `.env`에서 꺼내거나, 새 값을 만들어 infra·qa 양쪽을 바꾼다(바꾸면 dev 로그인 세션이 모두 끊긴다) |
 | Secret | `OPERATOR_PASSWORD` | QA 관리자 비밀번호(아래 2) |
+| Secret | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | 테스트 데이터 지우기용 AWS 키. backend 서버 인스턴스에 `ssm:SendCommand`(AWS-RunShellScript)·`ssm:GetCommandInvocation`만 있으면 된다. 없으면 지우기 단계는 경고만 남긴다 |
+| Variable | `BACKEND_INSTANCE_ID` | dev backend 서버 인스턴스 ID(infra Environment dev의 같은 이름 값) |
 | Secret | `APP_REPOS_TOKEN` | 레포 Secret으로 이미 있다(backend·frontend `.feature` 복사본 checkout) |
 
 이 서명 키가 있으면 dev의 어떤 토큰이든 만들 수 있다. qa 레포 쓰기 권한이 있는 사람만 워크플로를 고칠 수 있고, Environment는 develop에서만 열린다.
@@ -194,6 +196,16 @@ gh secret set OPERATOR_PASSWORD --env dev -R Rocket-Boyzz/qa   # 프롬프트에
 - dev에 그런 세부 카테고리가 없으면 스모크 `test_reference_products_are_listed`가 실패하고 이유를 남긴다.
 
 배포 뒤 자동 실행(infra Deploy dev가 이 워크플로를 부르는 방식)은 하지 않기로 했다(2026-11-11). 필요해지면 qa에 Actions 쓰기 권한만 준 토큰을 infra Secret으로 두고 Deploy dev 끝에 `gh workflow run test-dev.yml -R Rocket-Boyzz/qa --ref develop -f backend_ref=… -f frontend_ref=…`를 더한다.
+
+### 테스트 데이터 지우기
+
+backend에는 지우는 API가 없고 dev DB는 backend 서버에서만 접속된다. 그래서 Test dev 마지막 단계(테스트가 실패해도 실행)가 `scripts/dev_cleanup.sh`로 AWS SSM 명령을 backend 서버에 보내고, 서버가 자기 `.env`의 DB 접속 정보로 `scripts/dev_cleanup.sql`을 실행한다. 지운 업로드·생성 이미지 파일은 서버에서 S3에서도 지운다. 표별로 지운 행 수는 실행 요약 "지운 QA 데이터"에 남는다.
+
+- 지우는 대상은 테스트가 만드는 값으로만 고른다: 이름 `[QA] `·아이디 `qa_`로 시작하는 기업, 닉네임·소셜 고유 ID가 `qa-`로 시작하는 소비자. 그 기업의 등록 건·상품·이미지·AI 인사이트·월드컵, 그 상품과 QA 소비자의 이벤트·주문까지 한 트랜잭션으로 지운다. 실제 소비자 주문에 QA 상품이 들어 있으면 그 품목만 지운다
+- 사람이 만든 계정(예: `QA 수동테스트 기업`, `QA테스터1`)은 표시가 달라 남는다
+- 그 실행이 만든 것만이 아니라 표시가 붙은 QA 데이터를 모두 지운다. 같은 시각에 dev로 다른 QA 테스트를 돌리고 있으면 그 데이터도 지워진다
+- 손으로 돌리기: `BACKEND_INSTANCE_ID=… AWS_ACCESS_KEY_ID=… AWS_SECRET_ACCESS_KEY=… scripts/dev_cleanup.sh`
+- 임시 환경에서 SQL만 확인: `docker compose -f docker-compose.test.yml exec -T db psql -U naeil -d naeil < scripts/dev_cleanup.sql`
 
 ### 실행 결과 읽기
 

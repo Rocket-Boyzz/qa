@@ -3,7 +3,7 @@ name: Test dev
 # 배포된 dev 서버(vars.DEV_BASE_URL)에 api-tests(@API)와 e2e(@E2E)를 실행한다. 빌드하지 않는다. 설명: docs/test-env.md "dev 서버 대상".
 # Actions > Test dev > Run workflow로 수동 실행한다. 배포 뒤 자동 실행은 하지 않기로 했다(2026-11-11). deploy_run 입력은 나중에 자동 실행을 붙일 때 쓴다.
 # 값은 qa Environment dev에 둔다(Variables: DEV_BASE_URL 등, Secrets: JWT_SECRET·OPERATOR_PASSWORD). 이 Environment는 develop 브랜치에서만 쓸 수 있다.
-# dev는 실제 LLM·네이버 API를 쓰고 데이터가 남는다. 테스트가 진열한 상품은 끝에 내리고(api-tests/conftest.py, e2e/fixtures.ts),
+# dev는 실제 LLM·네이버 API를 쓴다. 테스트가 진열한 상품은 끝에 내리고(api-tests/conftest.py, e2e/fixtures.ts), 마지막 단계에서 QA 데이터를 지운다(scripts/dev_cleanup.sh).
 # DB 직접 조회·AI 서버 로그처럼 dev에서 할 수 없는 단계는 이유를 남기고 건너뛴다(TEST_TARGET=dev).
 on:
   workflow_dispatch:
@@ -173,6 +173,29 @@ jobs:
       - name: Results by TC
         if: ${{ !cancelled() }}
         run: python3 scripts/results_summary.py "$RESULTS_DIR" >> "$GITHUB_STEP_SUMMARY"
+
+      # 테스트가 만든 [QA] 기업·QA 소비자와 거기 딸린 데이터를 dev DB·S3에서 지운다(scripts/dev_cleanup.sql). 테스트가 실패해도 한다.
+      # dev DB는 backend 서버에서만 접속되어 AWS SSM으로 서버에서 실행한다(docs/test-env.md "테스트 데이터 지우기").
+      - name: Delete QA data on dev
+        if: ${{ always() && steps.up.outcome == 'success' }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ vars.AWS_REGION || 'ap-northeast-2' }}
+          BACKEND_INSTANCE_ID: ${{ vars.BACKEND_INSTANCE_ID }}
+        run: |
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$BACKEND_INSTANCE_ID" ]; then
+            echo "::warning::AWS 키나 BACKEND_INSTANCE_ID가 없어 QA 데이터를 지우지 않았습니다(docs/test-env.md '테스트 데이터 지우기')."
+            exit 0
+          fi
+          scripts/dev_cleanup.sh | tee "$RUNNER_TEMP/cleanup.out"
+          {
+            echo '### 지운 QA 데이터'
+            echo
+            echo '| 표 | 행 수 |'
+            echo '|---|---|'
+            awk -F'\t' '$1=="COUNT"{print "| " $2 " | " $3 " |"} $1=="S3"{print "| S3 이미지 | " $2 " " $3 " |"}' "$RUNNER_TEMP/cleanup.out"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Playwright report
         if: failure()
