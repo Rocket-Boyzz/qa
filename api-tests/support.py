@@ -51,7 +51,14 @@ def api(method: str, path: str, token: str | None = None, **kwargs) -> requests.
     headers = kwargs.pop("headers", {})
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    return requests.request(method, f"{API}{path}", headers=headers, timeout=TIMEOUT_SECONDS, **kwargs)
+    response = requests.request(method, f"{API}{path}", headers=headers, timeout=TIMEOUT_SECONDS, **kwargs)
+    # RESULTS_DIR가 있으면 응답 시간을 남긴다(폴더 만들기·비우기는 conftest.py). scripts/metrics_summary.py가 API별 p95로 바꾼다.
+    if results_dir := os.environ.get("RESULTS_DIR"):
+        record = {"method": method.upper(), "path": f"/api/v1{path}", "status": response.status_code,
+                  "ms": round(response.elapsed.total_seconds() * 1000, 1)}
+        with open(os.path.join(results_dir, "http.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps(record) + "\n")
+    return response
 
 
 def _b64url(raw: bytes) -> str:

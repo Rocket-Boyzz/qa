@@ -1,5 +1,12 @@
+import { mkdirSync, rmSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
 import { defineBddConfig } from 'playwright-bdd';
+
+// fixtures.ts webMetrics가 덧붙이는 web.jsonl을 실행마다 새로 쓴다. 워커(TEST_WORKER_INDEX 있음)도 이 설정을 읽으므로 메인 프로세스에서만 지운다.
+if (process.env.RESULTS_DIR && !process.env.TEST_WORKER_INDEX) {
+  mkdirSync(process.env.RESULTS_DIR, { recursive: true });
+  rmSync(`${process.env.RESULTS_DIR}/web.jsonl`, { force: true });
+}
 
 // qa 원본 test-cases/*.feature에서 @E2E 시나리오만 읽는다(복사하지 않음). 개발 레포 복사본 기준 skip 규칙은 fixtures.ts.
 const testDir = defineBddConfig({
