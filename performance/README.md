@@ -140,3 +140,50 @@ performance/dashboard.sh all       # 위 셋을 차례로
 
 - 로컬 Docker(맥)는 운영(AWS, CloudFront → backend, 관리형 DB)과 다르다. 네트워크 왕복이 거의 없고 DB가 같은 기계에 있으며, 데이터는 상품 하나에 4,150건뿐이다. 운영의 절대값으로 쓰지 말고 "이 데이터·동시 조회에서 3초까지 여유가 크다"는 근거로만 쓴다. dev 환경 측정은 하지 않았다.
 - 화면 측정에 쓴 frontend 빌드에는 develop에 있는 핵심 퍼널·가격 위치 패널이 없었다. 둘 다 같은 지표 응답으로 같은 렌더에서 그려 추가 API 호출이 없으므로 시간 차이는 작다고 보지만, develop 빌드로 다시 재 확인한다.
+
+## 레포별·연결점별 지표
+
+성능 TC 2개와 별개로, Test env·Test dev가 실행할 때마다 infra·backend·frontend·AI와 그 사이 연결점의 기본 지표를 한 표로 실행 요약에 붙인다(`scripts/metrics_summary.py`). 테스트(api-tests·E2E)가 만든 요청을 그대로 재므로 따로 부하를 주지 않는다. 표 아래에는 비기능 요구사항(NFR) 12개마다 계층(레포)·이번 실행 TC 결과·RTM 상태가 붙는다.
+
+요구사항에 기준값이 없는 지표는 값만 남기고 판정하지 않는다(기준값은 `docs/project-context.md` 13장의 질문). 판정하는 기준은 모두 이미 있는 팀 결정·설정에서 가져왔다. 보고만 하므로 이 단계는 실패하지 않는다. 못 잰 줄은 "측정 못 함: 이유"로 남는다.
+
+| 대상 | 지표 | 로컬(Test env) | dev(Test dev) | 기준(출처) |
+|---|---|---|---|---|
+| infra | 컨테이너별 최대 메모리·CPU 사용 시간(기동 이후) | 컨테이너 안 `/sys/fs/cgroup/memory.peak`·`cpu.stat` | 건너뜀 | 미정 |
+| infra | 이미지 크기 | `docker compose images` | 건너뜀 | 미정 |
+| infra | 헬스체크 10회 평균·최대·성공 수 | backend `/actuator/health`, AI `/health` | backend만(CloudFront 경유) | 미정 |
+| backend | API 응답 p95·평균·최대, p95 느린 API 5개, 4xx·5xx 수(클라이언트 측) | api-tests가 남긴 `http.jsonl` | 같음 | p95 3초(backend SLO 버킷·NFR-010). 4xx·5xx는 의도한 오류 응답이 섞여 판정 안 함 |
+| backend | 서버 측 평균 응답, 3초 이내 비율, 5xx 수(`/actuator` 제외, 기동 이후) | `/actuator/prometheus`의 `http_server_requests_seconds_*` | 건너뜀 | 3초 이내 100% |
+| backend→DB | 커넥션 획득 평균·타임아웃 수 | `hikaricp_connections_acquire_seconds_*`, `hikaricp_connections_timeout_total` | 건너뜀 | 타임아웃 0건 |
+| frontend | TTFB·DOMContentLoaded·load·LCP 중앙값·최대, LCP 느린 화면 5개 | E2E가 남긴 `web.jsonl`(`page.goto`로 연 화면마다) | 같음 | 미정(대시보드는 NFR-010 3초) |
+| frontend | 첫 화면 JS·CSS 크기(압축 전) | `FRONTEND_URL/`이 부르는 `/assets/*.js·css` 합 | 같음 | 미정 |
+| frontend→backend | 브라우저가 부른 `/api/` 응답 p95·느린 API 5개·4xx·5xx | E2E가 남긴 `web.jsonl` | 같음 | p95 3초 |
+| backend→AI | AI가 받은 요청 수·5xx, 작업 종류별 건수·실패·평균·p95 | AI `/metrics`의 `http_requests_total`, `ai_jobs_total`, `ai_job_duration_seconds` | 건너뜀 | 작업 실패율 20% 미만(infra dev 알림 규칙) |
+| ai | AI 응답 p95(작업 실행 시간 제외) | AI `/metrics`의 `http_request_duration_seconds` | 건너뜀 | 미정 |
+| AI→LLM | 최신 평가의 결과와 LLM 호출 수·토큰·비용·소요 시간 | ai 레포 `docs/eval/insight-<날짜>.json`·`register-<날짜>.json`(`AI_DIR`, 기본 `../ai`) | ai를 받지 않아 건너뜀 | NFR-004 9/10 이상·수치 100%, NFR-005 90% 이상 |
+
+읽을 때 주의:
+
+- 로컬 AI는 LLM mock(`LLM_MODE: mock`)이라 작업 시간에 LLM 시간이 없다. 실제 LLM 지연·비용은 AI→LLM 줄(ai 레포 오프라인 평가, 날짜·모델·커밋 표시)로 본다. 이번 실행의 측정이 아니다.
+- dev에서 건너뛰는 줄은 dev 서버 안(127.0.0.1)에서만 읽힌다. infra Grafana(`deploy/dev/grafana/dashboards/api-ai.json`, `server.json`, SSM 포트 포워딩)에서 본다.
+- 로컬 수치는 네트워크 왕복이 거의 없는 Docker 값이다. 운영 절대값이 아니라 실행끼리 비교하는 용도로 쓴다.
+- 서버 측·Hikari·AI 수치는 컨테이너 기동 이후 누적이다. Test env는 매번 새로 띄우므로 그 실행의 테스트만 들어간다.
+
+계산법(손으로 다시 셀 때):
+
+- p95(`http.jsonl`·`web.jsonl`): 값을 정렬해 (n−1)×0.95번째 위치를 앞뒤 값으로 선형 보간한다(numpy 기본값과 같다). 경로의 UUID·정수 조각은 `{id}`로 묶는다.
+- p95(Prometheus 히스토그램): 누적 건수가 전체의 95% 이상이 되는 첫 버킷 상한을 "≤ 0.5 s"처럼 적는다.
+- 서버 측 3초 이내 비율: `le="3.0"` 버킷 건수 ÷ 전체 건수.
+
+### 로컬 실행
+
+```bash
+scripts/test-env.sh up
+RESULTS_DIR=$PWD/results python -m pytest api-tests -rs
+(cd e2e && RESULTS_DIR=$PWD/../results npm test)
+python3 scripts/metrics_summary.py results    # Markdown 표 출력
+```
+
+- `RESULTS_DIR`가 없으면 `http.jsonl`·`web.jsonl`을 남기지 않는다. 두 파일은 실행마다 새로 쓴다.
+- dev 서버 값을 보려면 `TEST_TARGET=dev BACKEND_URL=<dev 주소> FRONTEND_URL=<dev 주소>`로 테스트와 스크립트를 실행한다.
+- Test env 입력 `performance`를 켜면 지표 표 뒤에 성능 TC 2개(`events.sh`, `dashboard.sh all`)도 재고 결과 줄을 붙인다(지표 표에 그 부하는 섞이지 않는다).
