@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import { appendFileSync, readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { test as base, createBdd } from 'playwright-bdd';
 import { hideListedProducts } from './support';
@@ -47,7 +47,45 @@ export function skipReason(copies: ReturnType<typeof readCopies>, featureFile: s
 
 const copies = readCopies(FRONTEND_FEATURES_DIR);
 
-export const test = base.extend<{ skipUnimplemented: void }, { hideListed: void }>({
+export const test = base.extend<{ skipUnimplemented: void; webMetrics: void }, { hideListed: void }>({
+  // RESULTS_DIR가 있으면 화면 표시 시간과 브라우저가 부른 /api/ 응답 시간을 web.jsonl에 남긴다(scripts/metrics_summary.py).
+  // 화면 시간은 page.goto 등으로 새 문서를 열 때마다 하나다(ms, 페이지 열기 시작 기준). 테스트가 곧바로 다음 화면으로 넘어가도 남게
+  // LCP는 브라우저가 알려 올 때마다 받아 두고, 문서(timeOrigin)별로 모아 테스트 끝에 쓴다. 기록 실패는 버린다. 파일 비우기는 playwright.config.ts.
+  webMetrics: [
+    async ({ page }, use) => {
+      const dir = process.env.RESULTS_DIR;
+      if (!dir) return use();
+      const write = (record: object) => appendFileSync(join(dir, 'web.jsonl'), `${JSON.stringify(record)}\n`);
+      const pages = new Map<number, Record<string, unknown>>();
+      const merge = (id: number, values: object) => pages.set(id, { ...pages.get(id), ...values });
+      await page.exposeBinding('__qaLcp', (_source, id: number, lcp: number) => merge(id, { lcp }));
+      await page.addInitScript(() => {
+        new PerformanceObserver((list) => {
+          (window as unknown as { __qaLcp: (id: number, lcp: number) => void }).__qaLcp(performance.timeOrigin, list.getEntries().at(-1)!.startTime);
+        }).observe({ type: 'largest-contentful-paint', buffered: true });
+      });
+      page.on('load', async () => {
+        const nav = await page
+          .evaluate(() => {
+            const n = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+            return n && { id: performance.timeOrigin, path: location.pathname, ttfb: n.responseStart, dcl: n.domContentLoadedEventEnd, load: n.loadEventEnd };
+          })
+          .catch(() => undefined);
+        if (nav) merge(nav.id, { path: nav.path, ttfb: nav.ttfb, dcl: nav.dcl, load: nav.load });
+      });
+      page.on('requestfinished', async (request) => {
+        const url = new URL(request.url());
+        if (!url.pathname.startsWith('/api/')) return;
+        const response = await request.response().catch(() => null);
+        write({ kind: 'api', method: request.method(), path: url.pathname, status: response?.status() ?? 0, ms: Math.round(request.timing().responseEnd) });
+      });
+      await use();
+      // load까지 가지 못한 문서(path 없음)는 뺀다.
+      for (const record of pages.values()) if (record.path) write({ kind: 'page', lcp: null, ...record });
+    },
+    { auto: true },
+  ],
+
   // 워커가 끝날 때 테스트가 진열한 상품을 내린다(support.ts listedProducts). 주소는 playwright.config.ts baseURL과 같다.
   hideListed: [
     async ({ playwright }, use) => {

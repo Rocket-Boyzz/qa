@@ -177,7 +177,7 @@ dev 테스트는 하나씩만 돈다(`concurrency: test-dev`). 같은 dev 서버
 | Variable(선택) | `AI_JOB_TIMEOUT_SECONDS`, `E2E_TIMEOUT_MS` | 비우면 300, 180000 |
 | Secret | `JWT_SECRET` | dev backend의 JWT 서명 키(infra Environment dev `JWT_SECRET`과 같은 값). GitHub Secret은 다시 읽을 수 없어 infra 담당이 backend 서버 `.env`에서 꺼내거나, 새 값을 만들어 infra·qa 양쪽을 바꾼다(바꾸면 dev 로그인 세션이 모두 끊긴다) |
 | Secret | `OPERATOR_PASSWORD` | QA 관리자 비밀번호(아래 2) |
-| Secret | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | 테스트 데이터 지우기용 AWS 키. backend 서버 인스턴스에 `ssm:SendCommand`(AWS-RunShellScript)·`ssm:GetCommandInvocation`만 있으면 된다. 없으면 지우기 단계는 경고만 남긴다 |
+| Secret | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | 테스트 데이터 지우기·dev Prometheus 지표 읽기용 AWS 키(`scripts/dev_ssm.sh`). backend 서버 인스턴스에 `ssm:SendCommand`(AWS-RunShellScript)·`ssm:GetCommandInvocation`만 있으면 된다. 없으면 지우기 단계는 경고만 남기고 지표 표의 dev Prometheus 줄은 "건너뜀"이다 |
 | Variable | `BACKEND_INSTANCE_ID` | dev backend 서버 인스턴스 ID(infra Environment dev의 같은 이름 값) |
 | Secret | `APP_REPOS_TOKEN` | 레포 Secret으로 이미 있다(backend·frontend `.feature` 복사본 checkout) |
 
@@ -209,7 +209,7 @@ backend에는 지우는 API가 없고 dev DB는 backend 서버에서만 접속�
 
 ### 실행 결과 읽기
 
-실행 요약 맨 위에 대상 주소와 `.feature` 복사본 커밋, 아래에 API·E2E 각각 TC별 통과·실패·건너뜀 표가 붙는다(`scripts/results_summary.py`). 실패가 dev에서만 나면 실제 LLM 응답이 검사에 걸렸는지(AI 작업 실패 사유), 다른 사람이 만든 dev 데이터 때문인지, 테스트 중에 infra Deploy dev가 돌았는지 먼저 본다. 워크플로는 시작할 때 돌고 있는 Deploy dev가 끝나기를 기다리지만(최대 30분) 테스트 도중에 시작된 배포는 막지 못한다. 그때는 다시 실행한다. RTM에 dev 결과를 근거로 적을 때는 "dev run 번호"로 임시 환경 결과와 구분한다.
+실행 요약 맨 위에 대상 주소와 `.feature` 복사본 커밋, 아래에 API·E2E 각각 TC별 통과·실패·건너뜀 표가 붙는다(`scripts/results_summary.py`). 그 아래 레포별·연결점별 지표 표의 서버 측 응답·커넥션 풀·AI 작업·서버 자원 줄은 dev backend 서버 안 Prometheus를 SSM으로 읽은 "이 실행 시간대 dev 전체" 값이다(`performance/README.md` "레포별·연결점별 지표"). 이미지 크기 줄만 "건너뜀"이다. 실패가 dev에서만 나면 실제 LLM 응답이 검사에 걸렸는지(AI 작업 실패 사유), 다른 사람이 만든 dev 데이터 때문인지, 테스트 중에 infra Deploy dev가 돌았는지 먼저 본다. 워크플로는 시작할 때 돌고 있는 Deploy dev가 끝나기를 기다리지만(최대 30분) 테스트 도중에 시작된 배포는 막지 못한다. 그때는 다시 실행한다. RTM에 dev 결과를 근거로 적을 때는 "dev run 번호"로 임시 환경 결과와 구분한다.
 
 ## 확인한 것과 확인하지 못한 것
 

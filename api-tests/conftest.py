@@ -112,6 +112,13 @@ def hide_listed():
 _RESULTS: dict[str, dict] = {}
 
 
+def pytest_sessionstart(session):
+    # support.api()가 응답 시간을 덧붙이는 http.jsonl을 실행마다 새로 쓴다(scripts/metrics_summary.py).
+    if results_dir := os.environ.get("RESULTS_DIR"):
+        Path(results_dir).mkdir(parents=True, exist_ok=True)
+        Path(results_dir, "http.jsonl").unlink(missing_ok=True)
+
+
 def pytest_runtest_logreport(report):
     row = _RESULTS.setdefault(report.nodeid, {"name": report.nodeid.split("::")[-1], "tc": [], "outcome": "passed", "reason": ""})
     props = dict(report.user_properties)

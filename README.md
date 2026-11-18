@@ -113,6 +113,7 @@ GitHub Actions 워크플로 하나가 frontend·backend·ai를 한꺼번에 띄�
 | Use workflow from | qa의 어느 브랜치에 있는 테스트를 쓸지 |
 | frontend · backend · ai | 각 레포의 어느 코드를 띄워 검사할지. PR을 미리 확인하려면 그 브랜치 이름 |
 | infra | 서비스를 띄우는 Dockerfile을 어디서 가져올지 |
+| performance | 켜면 성능 TC 2개(이벤트 수집률·대시보드 표시 시간)도 잰다. 몇 분 더 걸린다 |
 
 터미널에서는 `gh workflow run test-env.yml`(PR 브랜치는 `-f backend_ref=feat/ROC-123`처럼 지정)로 실행합니다.
 
@@ -125,6 +126,8 @@ GitHub Actions 워크플로 하나가 frontend·backend·ai를 한꺼번에 띄�
 | **skipped** | 아직 실행할 때가 아님. 대부분 개발 레포가 아직 구현하지 않은 시나리오(복사본에 `@todo`)이거나, 같은 `.feature`에 섞인 다른 계층용 시나리오다. 이유별 개수는 `API tests` 단계 로그 맨 아래에 나온다 |
 
 개발 레포가 `@todo`를 지우는 순간 그 시나리오가 자동으로 실행 대상이 됩니다. 그래서 **skipped가 줄고 passed가 느는 것이 곧 진척**입니다. 개발은 끝났는데 qa 연결 코드가 없으면 failed로 알려 줍니다.
+
+실행 요약에는 TC별 표 아래에 **레포별·연결점별 지표**(infra·backend·frontend·AI와 그 사이 응답 시간·오류·자원)와 비기능 요구사항 12개 현황도 붙습니다. 지표와 기준은 [performance/README.md](performance/README.md#레포별연결점별-지표)에 있습니다.
 
 ### 필요한 것
 

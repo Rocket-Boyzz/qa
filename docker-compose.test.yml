@@ -64,6 +64,9 @@ services:
       ROCKET_STORAGE_LOCAL_DIR: /tmp/local-storage
       # 이미지 주소를 frontend(nginx)의 /local-storage로 만든다. backend는 로컬 파일을 내려 주지 않아서다(docker/frontend-nginx.conf).
       IMAGE_PUBLIC_BASE_URL: http://localhost:${FRONTEND_PORT:-3000}/local-storage
+      # /actuator/prometheus는 기본으로 꺼져 있다(backend ROC-326). 서버 측 응답·커넥션 풀 지표(scripts/metrics_summary.py)를 읽으려고
+      # dev 배포처럼 켠다. 이 환경은 127.0.0.1에만 열린다.
+      ACTUATOR_EXPOSURE: health,info,prometheus
     volumes:
       # 이미지 폴더를 frontend와 나눠 쓴다. 폴더는 scripts/test-env.sh가 만들고 누구나 쓰게 열어 둔다(backend 컨테이너 사용자가 쓸 수 있게).
       - ./.local-storage:/tmp/local-storage
