@@ -1,11 +1,13 @@
 """레포별·연결점별 비기능 지표와 NFR 현황을 Markdown 표로 출력한다. Actions 실행 요약($GITHUB_STEP_SUMMARY)에 붙인다.
 
 입력은 RESULTS_DIR(첫 인자)의 http.jsonl(api-tests/support.py), web.jsonl(e2e/fixtures.ts), api.json·e2e.json(results_summary.py와 같다)이다.
-로컬(TEST_TARGET=local)이면 backend /actuator/prometheus, AI /metrics, 컨테이너 cgroup·이미지도 읽는다. dev면 그 줄은 건너뛴다.
+로컬(TEST_TARGET=local)이면 backend /actuator/prometheus, AI /metrics, 컨테이너 cgroup·이미지도 읽는다.
+dev면 같은 지표를 dev backend 서버 안 Prometheus에서 AWS SSM으로 읽는다(METRICS_SINCE 이후 늘어난 값, 서버별 node_exporter). 이미지는 건너뛴다.
 못 잰 줄은 "측정 못 함"으로 적고 계속한다. 보고만 하므로 종료 코드는 항상 0이다. 지표와 기준의 출처는 performance/README.md "레포별·연결점별 지표".
     python3 scripts/metrics_summary.py results >> "$GITHUB_STEP_SUMMARY"
 """
 import csv
+import functools
 import json
 import os
 import re
@@ -13,6 +15,7 @@ import statistics
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -31,7 +34,26 @@ SERVICES = ("db", "backend", "ai", "frontend")
 SLOW_MS = 3000
 # infra dev 알림 규칙(deploy/dev/grafana/provisioning/alerting/rules.yaml)의 AI 작업 실패율
 AI_JOB_FAIL_RATE = 0.2
-DEV_SKIP = "건너뜀: dev에서는 못 읽음. Grafana(infra deploy/dev/grafana)에서 본다"
+# Test dev가 dev backend가 뜬 것을 확인한 시각(epoch 초). dev Prometheus 값은 이 시각 이후 늘어난 만큼만 센다. 없으면 최근 1시간.
+SINCE = float(os.environ.get("METRICS_SINCE") or time.time() - 3600)
+SPAN = "기동 이후" if LOCAL else f"실행 시간대 {(time.time() - SINCE) / 60:.0f}분, dev 전체"
+DEV_SKIP = "건너뜀: dev에서는 읽지 않음"
+NO_SSM = '건너뜀: BACKEND_INSTANCE_ID·AWS 키가 없어 dev Prometheus를 못 읽음(docs/test-env.md "dev 서버 대상")'
+# dev Prometheus에서 읽는 카운터: (이름, 라벨 조건, 묶을 라벨). 로컬 엔드포인트에서 읽는 것과 같은 이름이다.
+# SSM 출력 상한(24,000자) 때문에 서버에서 묶어 받는다. 라벨 조건은 로컬 코드가 거르는 것(/actuator, /metrics, /health)과 같다.
+DEV_COUNTERS = [
+    ("http_server_requests_seconds_count", 'job="backend",uri!~"/actuator.*"', "status"),
+    ("http_server_requests_seconds_sum", 'job="backend",uri!~"/actuator.*"', ""),
+    ("http_server_requests_seconds_bucket", 'job="backend",uri!~"/actuator.*",le="3.0"', "le"),
+    ("hikaricp_connections_acquire_seconds_count", 'job="backend"', ""),
+    ("hikaricp_connections_acquire_seconds_sum", 'job="backend"', ""),
+    ("hikaricp_connections_timeout_total", 'job="backend"', ""),
+    ("http_requests_total", 'job="ai",path!~"/metrics|/health"', "status"),
+    ("http_request_duration_seconds_bucket", 'job="ai",path!~"/metrics|/health"', "le"),
+    ("ai_jobs_total", 'job="ai"', "type,status"),
+    ("ai_job_duration_seconds_bucket", 'job="ai"', "type,le"),
+    ("ai_job_duration_seconds_sum", 'job="ai"', "type"),
+]
 # 경로의 UUID·정수 조각(API 공통 규칙: ID는 uuid, 카테고리만 정수)
 ID = re.compile(r"/(?:\d+|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?=/|$)")
 SAMPLE = re.compile(r"^(\w+)(?:\{(.*)\})? (\S+)", re.M)
@@ -73,6 +95,50 @@ def prom(url: str) -> list[tuple[str, dict, float]]:
     """Prometheus 텍스트 형식을 (이름, 라벨, 값)으로 편다."""
     text = fetch(url)[0].decode()
     return [(name, dict(LABEL.findall(labels or "")), float(value)) for name, labels, value in SAMPLE.findall(text)]
+
+
+def increase(name: str, match: str, by: str) -> str:
+    """SINCE 이후 늘어난 값(지금 값 − SINCE 때 값). SINCE에 없던 시계열은 지금 값 전체를 쓴다(or 뒤).
+    increase()를 쓰지 않는 이유: 실행 중 처음 생긴 시계열의 첫 값을 0이 아니라 시작점으로 보아 적게 센다."""
+    agg = f"sum by ({by})" if by else "sum"
+    now = f"{agg} ({name}{{{match}}})"
+    return f"({now} - {agg} ({name}{{{match}}} @ {SINCE:.0f})) or {now}"
+
+
+@functools.cache
+def dev_prometheus() -> dict[str, list[dict]]:
+    """dev backend 서버 안 Prometheus(127.0.0.1:9090)에 SSM(scripts/dev_ssm.sh)으로 PromQL을 보내 결과를 받는다."""
+    window = f"{max(60, time.time() - SINCE):.0f}s"
+    queries = {name: increase(name, match, by) for name, match, by in DEV_COUNTERS} | {
+        "mem": f"max_over_time((node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes)[{window}:15s])",
+        "mem_total": "node_memory_MemTotal_bytes",
+        "swap": f"max_over_time((node_memory_SwapTotal_bytes - node_memory_SwapFree_bytes)[{window}:15s])",
+        "cpu": f'1 - avg by (instance) (rate(node_cpu_seconds_total{{mode="idle"}}[{window}]))',
+        "cpu_max": f'max_over_time((1 - avg by (instance) (rate(node_cpu_seconds_total{{mode="idle"}}[1m])))[{window}:15s])',
+    }
+    remote = "set -e\n" + "".join(f"curl -sS 'http://127.0.0.1:9090/api/v1/query?{urllib.parse.urlencode({'query': q})}'; echo\n"
+                                  for q in queries.values())
+    out = subprocess.run([str(ROOT / "scripts" / "dev_ssm.sh"), "qa dev metrics"], input=remote, capture_output=True, text=True, timeout=400)
+    if out.returncode:
+        raise RuntimeError(" ".join(out.stderr.split())[-200:])
+    lines = [line for line in out.stdout.splitlines() if line]
+    if len(lines) != len(queries):
+        raise RuntimeError(f"응답 {len(lines)}줄 · 질의 {len(queries)}개(SSM 출력 24,000자 상한을 넘었는지)")
+    results = {}
+    for key, line in zip(queries, lines):
+        body = json.loads(line)
+        if body["status"] != "success":
+            raise RuntimeError(f"{key}: {body.get('error')}")
+        results[key] = body["data"]["result"]
+    return results
+
+
+def metrics(job: str) -> list[tuple[str, dict, float]]:
+    """로컬은 엔드포인트를 그대로(기동 이후 누적), dev는 Prometheus에서 SINCE 이후 늘어난 값을 같은 (이름, 라벨, 값) 모양으로 준다."""
+    if LOCAL:
+        return prom(f"{BACKEND_URL}/actuator/prometheus" if job == "backend" else f"{AI_URL}/metrics")
+    return [(name, r["metric"], float(r["value"][1]))
+            for name, match, _ in DEV_COUNTERS if f'job="{job}"' in match for r in dev_prometheus()[name]]
 
 
 def bucket_p95(buckets: dict[float, float]) -> str:
@@ -125,6 +191,18 @@ def infra_containers(_: Path) -> None:
     row("infra", "컨테이너 최대 메모리 · CPU 사용 시간(기동 이후)", "<br>".join(lines), source="cgroup")
 
 
+def infra_servers(_: Path) -> None:
+    """dev 서버 두 대(backend·ai)의 node_exporter. 컨테이너별 값은 Prometheus에 없다(cAdvisor 없음)."""
+    by: dict[str, dict] = defaultdict(dict)
+    for key in ("mem", "mem_total", "swap", "cpu", "cpu_max"):
+        for r in dev_prometheus()[key]:
+            by[r["metric"]["instance"]][key] = float(r["value"][1])
+    row("infra", f"서버 최대 메모리 · CPU ({SPAN})",
+        "<br>".join(f"{name}: 메모리 {size(v['mem'])} / {size(v['mem_total'])} · 스왑 {size(v['swap'])} · "
+                    f"CPU 평균 {v['cpu']:.0%} · 최대 {v['cpu_max']:.0%}(1분 평균)" for name, v in sorted(by.items())) or "값 없음",
+        source="node_exporter")
+
+
 def infra_images(_: Path) -> None:
     out = subprocess.run([*COMPOSE, "images", "--format", "json"], capture_output=True, text=True, timeout=30, check=True)
     images = json.loads(out.stdout or "null") or []  # 컨테이너가 없으면 null을 낸다
@@ -152,7 +230,7 @@ def backend_client(results: Path) -> None:
 
 def backend_server(_: Path) -> None:
     count = total = fast = errors = 0.0
-    for name, labels, value in prom(f"{BACKEND_URL}/actuator/prometheus"):
+    for name, labels, value in metrics("backend"):
         if labels.get("uri", "").startswith("/actuator"):
             continue
         if name == "http_server_requests_seconds_count":
@@ -165,17 +243,17 @@ def backend_server(_: Path) -> None:
     if not count:
         row("backend", "서버 측 요청", "요청 없음", source="/actuator/prometheus")
         return
-    row("backend", f"서버 측 평균 응답 ({count:,.0f}건, 기동 이후)", ms(total / count * 1000), source="/actuator/prometheus")
+    row("backend", f"서버 측 평균 응답 ({count:,.0f}건, {SPAN})", ms(total / count * 1000), source="/actuator/prometheus")
     row("backend", "서버 측 3초 이내 비율", f"{fast / count:.2%}", "100%", fast == count, "/actuator/prometheus")
     row("backend", "서버 측 5xx", f"{errors:,.0f}건", source="/actuator/prometheus")
 
 
 def backend_db(_: Path) -> None:
-    metrics = {name: value for name, _, value in prom(f"{BACKEND_URL}/actuator/prometheus") if name.startswith("hikaricp_connections_")}
-    acquired = metrics.get("hikaricp_connections_acquire_seconds_count", 0)
-    average = metrics.get("hikaricp_connections_acquire_seconds_sum", 0) / acquired * 1000 if acquired else 0
+    hikari = {name: value for name, _, value in metrics("backend") if name.startswith("hikaricp_connections_")}
+    acquired = hikari.get("hikaricp_connections_acquire_seconds_count", 0)
+    average = hikari.get("hikaricp_connections_acquire_seconds_sum", 0) / acquired * 1000 if acquired else 0
     row("backend→DB", f"커넥션 획득 평균 ({acquired:,.0f}회)", f"{average:.2f} ms", source="Hikari")
-    timeouts = metrics.get("hikaricp_connections_timeout_total", 0)
+    timeouts = hikari.get("hikaricp_connections_timeout_total", 0)
     row("backend→DB", "커넥션 획득 타임아웃", f"{timeouts:,.0f}건", "0건", timeouts == 0, "Hikari")
 
 
@@ -217,7 +295,7 @@ def backend_ai(_: Path) -> None:
     jobs: dict[str, Counter] = defaultdict(Counter)
     job_buckets: dict[str, dict[float, float]] = defaultdict(lambda: defaultdict(float))
     job_sum: dict[str, float] = defaultdict(float)
-    for name, labels, value in prom(f"{AI_URL}/metrics"):
+    for name, labels, value in metrics("ai"):
         if labels.get("path") in ("/metrics", "/health"):
             continue
         if name == "http_requests_total":
@@ -235,6 +313,8 @@ def backend_ai(_: Path) -> None:
     row("ai", "AI 응답 p95(작업 실행 시간 제외)", bucket_p95(http_buckets), source="AI /metrics")
     for job_type, counts in sorted(jobs.items()):
         done = sum(counts.values())
+        if not done:  # dev: 이 실행 시간대에 없던 종류
+            continue
         failed = counts.get("FAILED", 0)
         row("backend→AI", f"작업 {job_type} (LLM mock)" if LOCAL else f"작업 {job_type}",
             f"{done:,.0f}건 · 실패 {failed:,.0f} · 평균 {job_sum[job_type] / done:.2f} s · p95 {bucket_p95(job_buckets[job_type])}",
@@ -267,19 +347,19 @@ def ai_llm(_: Path) -> None:
             source=reports[-1].name)
 
 
-# (대상, 지표, 로컬 전용, 함수). 로컬 전용은 dev에서 DEV_SKIP으로 건너뛴다.
+# (대상, 지표, dev에서, 함수). dev에서: same=같은 방법, ssm=dev Prometheus(SSM), skip=건너뜀.
 COLLECTORS = [
-    ("infra", "컨테이너 메모리 · CPU", True, infra_containers),
-    ("infra", "이미지 크기", True, infra_images),
-    ("infra", "헬스체크", False, infra_health),
-    ("backend", "API 응답(클라이언트 측)", False, backend_client),
-    ("backend", "서버 측 응답", True, backend_server),
-    ("backend→DB", "커넥션 풀", True, backend_db),
-    ("frontend", "화면 표시 시간", False, frontend_pages),
-    ("frontend", "번들 크기", False, frontend_bundle),
-    ("frontend→backend", "브라우저 API", False, frontend_backend),
-    ("backend→AI", "AI 요청 · 작업", True, backend_ai),
-    ("AI→LLM", "평가 보고서", False, ai_llm),
+    ("infra", "메모리 · CPU", "ssm", infra_containers if LOCAL else infra_servers),
+    ("infra", "이미지 크기", "skip", infra_images),
+    ("infra", "헬스체크", "same", infra_health),
+    ("backend", "API 응답(클라이언트 측)", "same", backend_client),
+    ("backend", "서버 측 응답", "ssm", backend_server),
+    ("backend→DB", "커넥션 풀", "ssm", backend_db),
+    ("frontend", "화면 표시 시간", "same", frontend_pages),
+    ("frontend", "번들 크기", "same", frontend_bundle),
+    ("frontend→backend", "브라우저 API", "same", frontend_backend),
+    ("backend→AI", "AI 요청 · 작업", "ssm", backend_ai),
+    ("AI→LLM", "평가 보고서", "same", ai_llm),
 ]
 
 
@@ -311,16 +391,25 @@ def nfr_section(results: Path) -> list[str]:
 
 def main() -> None:
     results = Path(sys.argv[1] if len(sys.argv) > 1 else "results")
-    for target, metric, local_only, collect in COLLECTORS:
-        if local_only and not LOCAL:
-            row(target, metric, DEV_SKIP)
+    ssm = None  # dev에서 SSM 줄을 못 읽는 이유. SSM은 한 번만 시도한다(실패하면 줄마다 다시 기다리지 않게).
+    if not LOCAL and not os.environ.get("BACKEND_INSTANCE_ID"):
+        ssm = NO_SSM
+    elif not LOCAL:
+        try:
+            dev_prometheus()
+        except Exception as error:
+            ssm = f"측정 못 함(dev Prometheus): {type(error).__name__} {' '.join(str(error).split())[-160:]}"
+    for target, metric, dev, collect in COLLECTORS:
+        if not LOCAL and (dev == "skip" or dev == "ssm" and ssm):
+            row(target, metric, DEV_SKIP if dev == "skip" else ssm)
             continue
         try:
             collect(results)
         except Exception as error:  # 한 지표가 실패해도 나머지는 남긴다
-            row(target, metric, f"측정 못 함: {type(error).__name__} {str(error)[:100]}")
+            row(target, metric, f"측정 못 함: {type(error).__name__} {' '.join(str(error).split())[:100]}")  # 줄바꿈은 표를 깬다
     lines = [f"## 레포별·연결점별 지표 ({'local' if LOCAL else 'dev'})", "",
-             "기준이 '미정'인 지표는 값만 남긴다(docs/project-context.md 13장). 출처·계산법: performance/README.md \"레포별·연결점별 지표\".", "",
+             "기준이 '미정'인 지표는 값만 남긴다(docs/project-context.md 13장). 출처·계산법: performance/README.md \"레포별·연결점별 지표\"."
+             + ("" if LOCAL else f" 출처가 /actuator/prometheus·Hikari·AI /metrics·node_exporter인 줄은 dev Prometheus에서 읽은 {SPAN} 값이다(다른 사람 요청 포함)."), "",
              "| 대상 | 지표 | 값 | 기준 | 판정 | 출처 |", "|---|---|---|---|---|---|"]
     lines += ["| " + " | ".join(r) + " |" for r in ROWS]
     print("\n".join(lines + [""] + nfr_section(results)))
