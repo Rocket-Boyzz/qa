@@ -149,23 +149,24 @@ performance/dashboard.sh all       # 위 셋을 차례로
 
 | 대상 | 지표 | 로컬(Test env) | dev(Test dev) | 기준(출처) |
 |---|---|---|---|---|
-| infra | 컨테이너별 최대 메모리·CPU 사용 시간(기동 이후) | 컨테이너 안 `/sys/fs/cgroup/memory.peak`·`cpu.stat` | 건너뜀 | 미정 |
+| infra | 최대 메모리·CPU | 컨테이너별 최대 메모리·CPU 사용 시간(기동 이후): 컨테이너 안 `/sys/fs/cgroup/memory.peak`·`cpu.stat` | 서버별(backend·ai) 최대 메모리·스왑, CPU 평균·최대(1분 평균): dev Prometheus의 node_exporter | 미정 |
 | infra | 이미지 크기 | `docker compose images` | 건너뜀 | 미정 |
 | infra | 헬스체크 10회 평균·최대·성공 수 | backend `/actuator/health`, AI `/health` | backend만(CloudFront 경유) | 미정 |
 | backend | API 응답 p95·평균·최대, p95 느린 API 5개, 4xx·5xx 수(클라이언트 측) | api-tests가 남긴 `http.jsonl` | 같음 | p95 3초(backend SLO 버킷·NFR-010). 4xx·5xx는 의도한 오류 응답이 섞여 판정 안 함 |
-| backend | 서버 측 평균 응답, 3초 이내 비율, 5xx 수(`/actuator` 제외, 기동 이후) | `/actuator/prometheus`의 `http_server_requests_seconds_*` | 건너뜀 | 3초 이내 100% |
-| backend→DB | 커넥션 획득 평균·타임아웃 수 | `hikaricp_connections_acquire_seconds_*`, `hikaricp_connections_timeout_total` | 건너뜀 | 타임아웃 0건 |
+| backend | 서버 측 평균 응답, 3초 이내 비율, 5xx 수(`/actuator` 제외) | `/actuator/prometheus`의 `http_server_requests_seconds_*` | dev Prometheus(같은 지표, 실행 시간대 증가분) | 3초 이내 100% |
+| backend→DB | 커넥션 획득 평균·타임아웃 수 | `hikaricp_connections_acquire_seconds_*`, `hikaricp_connections_timeout_total` | dev Prometheus | 타임아웃 0건 |
 | frontend | TTFB·DOMContentLoaded·load·LCP 중앙값·최대, LCP 느린 화면 5개 | E2E가 남긴 `web.jsonl`(`page.goto`로 연 화면마다) | 같음 | 미정(대시보드는 NFR-010 3초) |
 | frontend | 첫 화면 JS·CSS 크기(압축 전) | `FRONTEND_URL/`이 부르는 `/assets/*.js·css` 합 | 같음 | 미정 |
 | frontend→backend | 브라우저가 부른 `/api/` 응답 p95·느린 API 5개·4xx·5xx | E2E가 남긴 `web.jsonl` | 같음 | p95 3초 |
-| backend→AI | AI가 받은 요청 수·5xx, 작업 종류별 건수·실패·평균·p95 | AI `/metrics`의 `http_requests_total`, `ai_jobs_total`, `ai_job_duration_seconds` | 건너뜀 | 작업 실패율 20% 미만(infra dev 알림 규칙) |
-| ai | AI 응답 p95(작업 실행 시간 제외) | AI `/metrics`의 `http_request_duration_seconds` | 건너뜀 | 미정 |
+| backend→AI | AI가 받은 요청 수·5xx, 작업 종류별 건수·실패·평균·p95 | AI `/metrics`의 `http_requests_total`, `ai_jobs_total`, `ai_job_duration_seconds` | dev Prometheus(실제 LLM) | 작업 실패율 20% 미만(infra dev 알림 규칙) |
+| ai | AI 응답 p95(작업 실행 시간 제외) | AI `/metrics`의 `http_request_duration_seconds` | dev Prometheus | 미정 |
 | AI→LLM | 최신 평가의 결과와 LLM 호출 수·토큰·비용·소요 시간 | ai 레포 `docs/eval/insight-<날짜>.json`·`register-<날짜>.json`(`AI_DIR`, 기본 `../ai`) | ai를 받지 않아 건너뜀 | NFR-004 9/10 이상·수치 100%, NFR-005 90% 이상 |
 
 읽을 때 주의:
 
 - 로컬 AI는 LLM mock(`LLM_MODE: mock`)이라 작업 시간에 LLM 시간이 없다. 실제 LLM 지연·비용은 AI→LLM 줄(ai 레포 오프라인 평가, 날짜·모델·커밋 표시)로 본다. 이번 실행의 측정이 아니다.
-- dev에서 건너뛰는 줄은 dev 서버 안(127.0.0.1)에서만 읽힌다. infra Grafana(`deploy/dev/grafana/dashboards/api-ai.json`, `server.json`, SSM 포트 포워딩)에서 본다.
+- dev Prometheus 줄은 dev backend 서버 안(127.0.0.1:9090)의 Prometheus에 AWS SSM으로 PromQL을 보내 읽는다(`scripts/dev_ssm.sh`, Test dev 지우기 단계와 같은 키·권한). 값은 Test dev가 dev backend가 뜬 것을 확인한 시각(`METRICS_SINCE`)부터 지금까지 **dev 전체**에서 늘어난 만큼이라 다른 사람의 요청도 섞인다. Prometheus가 15초마다 모으므로 마지막 몇 초는 빠질 수 있다. 실행 중에 재배포로 backend·ai가 다시 뜨면 값이 틀린다(음수 등). 그때는 다시 실행한다.
+- dev Prometheus에는 컨테이너별 값이 없어(cAdvisor 없음) 서버 단위다. backend 서버에는 backend 말고도 Prometheus·Grafana·nginx가 함께 뜬다. 더 긴 기간은 infra Grafana(`deploy/dev/grafana/dashboards/api-ai.json`, `server.json`)에서 본다.
 - 로컬 수치는 네트워크 왕복이 거의 없는 Docker 값이다. 운영 절대값이 아니라 실행끼리 비교하는 용도로 쓴다.
 - 서버 측·Hikari·AI 수치는 컨테이너 기동 이후 누적이다. Test env는 매번 새로 띄우므로 그 실행의 테스트만 들어간다.
 
@@ -174,6 +175,7 @@ performance/dashboard.sh all       # 위 셋을 차례로
 - p95(`http.jsonl`·`web.jsonl`): 값을 정렬해 (n−1)×0.95번째 위치를 앞뒤 값으로 선형 보간한다(numpy 기본값과 같다). 경로의 UUID·정수 조각은 `{id}`로 묶는다.
 - p95(Prometheus 히스토그램): 누적 건수가 전체의 95% 이상이 되는 첫 버킷 상한을 "≤ 0.5 s"처럼 적는다.
 - 서버 측 3초 이내 비율: `le="3.0"` 버킷 건수 ÷ 전체 건수.
+- dev 증가분: 지금 값 − `METRICS_SINCE` 때 값(PromQL `@`). 그 사이 처음 생긴 시계열은 지금 값 전체를 쓴다(`increase()`는 그 첫 값을 빼먹어 쓰지 않는다).
 
 ### 로컬 실행
 
@@ -185,5 +187,5 @@ python3 scripts/metrics_summary.py results    # Markdown 표 출력
 ```
 
 - `RESULTS_DIR`가 없으면 `http.jsonl`·`web.jsonl`을 남기지 않는다. 두 파일은 실행마다 새로 쓴다.
-- dev 서버 값을 보려면 `TEST_TARGET=dev BACKEND_URL=<dev 주소> FRONTEND_URL=<dev 주소>`로 테스트와 스크립트를 실행한다.
+- dev 서버 값을 보려면 `TEST_TARGET=dev BACKEND_URL=<dev 주소> FRONTEND_URL=<dev 주소>`로 테스트와 스크립트를 실행한다. dev Prometheus 줄은 aws CLI와 `BACKEND_INSTANCE_ID`·AWS 키가 있어야 하고, 시작 시각 `METRICS_SINCE`(epoch 초)를 주지 않으면 최근 1시간 값이다.
 - Test env 입력 `performance`를 켜면 지표 표 뒤에 성능 TC 2개(`events.sh`, `dashboard.sh all`)도 재고 결과 줄을 붙인다(지표 표에 그 부하는 섞이지 않는다).
