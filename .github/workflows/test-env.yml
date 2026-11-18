@@ -22,6 +22,10 @@ on:
         description: infra 브랜치·태그·커밋(Dockerfile)
         default: develop
         required: true
+      performance:
+        description: 성능 TC(TC-EVT-007·TC-DASH-015)도 잰다. JMeter(Java)를 받고 몇 분 더 걸린다
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -138,6 +142,32 @@ jobs:
       - name: Results by TC
         if: ${{ !cancelled() }}
         run: python3 scripts/results_summary.py "$RESULTS_DIR" >> "$GITHUB_STEP_SUMMARY"
+
+      # 레포별·연결점별 지표(performance/README.md "레포별·연결점별 지표"). 성능 TC의 부하가 섞이지 않게 그 앞에서 잰다.
+      - name: Metrics by repo
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        env:
+          AI_DIR: ${{ github.workspace }}/.src/ai
+        run: python3 scripts/metrics_summary.py "$RESULTS_DIR" >> "$GITHUB_STEP_SUMMARY"
+
+      # 입력 performance를 켰을 때만. 전체 출력은 이 단계 로그에, 결과 줄만 실행 요약에 붙인다(performance/README.md).
+      - name: Performance (TC-EVT-007, TC-DASH-015)
+        if: ${{ !cancelled() && steps.up.outcome == 'success' && inputs.performance }}
+        env:
+          PYTHON: python
+        run: |
+          set -o pipefail
+          status=0
+          performance/events.sh 2>&1 | tee "$RUNNER_TEMP/performance.log" || status=1
+          performance/dashboard.sh all 2>&1 | tee -a "$RUNNER_TEMP/performance.log" || status=1
+          {
+            echo '### 성능 TC (TC-EVT-007 · TC-DASH-015)'
+            echo
+            echo '```'
+            grep -E '수집률|성공 응답인데|건 오류|화면 표시 시간' "$RUNNER_TEMP/performance.log" || echo '결과 줄 없음(이 단계 로그 확인)'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
 
       - name: Upload Playwright report
         if: failure()
